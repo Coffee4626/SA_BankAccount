@@ -1,23 +1,23 @@
 import { Money } from '../../../../common/domain/value-objects/money.value-object';
 import { ValidationError } from '../../../../common/domain/errors/common.errors';
-import { 
-  UnitOfWorkPort, 
+import {
+  UnitOfWorkPort,
   MoneyMovementTransactionContext,
-  TransferExecutionResult 
+  TransferExecutionResult
 } from '../ports/unit-of-work.port';
-import { 
-  AccountNotFoundError, 
-  AccountClosedError, 
-  InsufficientFundsError, 
-  SameSourceDestinationError 
+import {
+  AccountNotFoundError,
+  AccountClosedError,
+  InsufficientFundsError,
+  SameSourceDestinationError
 } from '../../domain/errors';
 
 export interface TransferMoneyCommand {
   sourceAccountId: string;
   destinationAccountNumber: string;
-  initiatedByUserId: string; 
+  initiatedByUserId: string;
   amount: string;
-  idempotencyKey: string;   
+  idempotencyKey: string;
   description?: string;
 }
 
@@ -26,7 +26,7 @@ const MAX_VND = 999_999_999_999_999_999n;
 export class TransferMoneyUseCase {
   constructor(
     private readonly unitOfWork: UnitOfWorkPort,
-  ) {}
+  ) { }
 
   async execute(command: TransferMoneyCommand): Promise<TransferExecutionResult> {
     return this.unitOfWork.execute(async (ctx: MoneyMovementTransactionContext) => {
@@ -39,19 +39,23 @@ export class TransferMoneyUseCase {
         throw new SameSourceDestinationError();
       }
 
-      const [firstId, secondId] = 
+      const [firstId, secondId] =
         command.sourceAccountId < destSnapshot.id
           ? [command.sourceAccountId, destSnapshot.id]
           : [destSnapshot.id, command.sourceAccountId];
 
-      const firstAccount = await ctx.accounts.lockForUpdate(firstId);
-      const secondAccount = await ctx.accounts.lockForUpdate(secondId);
 
+      const [firstAccount, secondAccount] = ctx.accounts.lockPairForUpdate
+        ? await ctx.accounts.lockPairForUpdate(firstId, secondId)
+        : [
+          await ctx.accounts.lockForUpdate(firstId),
+          await ctx.accounts.lockForUpdate(secondId),
+        ];
       const sourceAccount = firstId === command.sourceAccountId ? firstAccount : secondAccount;
       const destAccount = firstId === command.sourceAccountId ? secondAccount : firstAccount;
 
       if (!sourceAccount || sourceAccount.userId !== command.initiatedByUserId) {
-        throw new AccountNotFoundError('Source account not found'); 
+        throw new AccountNotFoundError('Source account not found');
       }
       // Authorize ownership before returning a previous result. Account state
       // only gates new transfers, not replay of an already completed transfer.
@@ -77,7 +81,7 @@ export class TransferMoneyUseCase {
       const transferAmount = Money.fromString(command.amount, { allowZero: false });
 
       if (!sourceBalance.isGreaterThanOrEqual(transferAmount)) {
-        throw new InsufficientFundsError(); 
+        throw new InsufficientFundsError();
       }
 
       const newSourceBalance = sourceBalance.subtract(transferAmount).toDecimalString();
@@ -92,6 +96,7 @@ export class TransferMoneyUseCase {
       await ctx.accounts.updateBalance(sourceAccount.id, newSourceBalance);
       await ctx.accounts.updateBalance(destAccount.id, newDestBalance);
 
+
       const transferRecord = await ctx.transfers.create({
         sourceAccountId: sourceAccount.id,
         destinationAccountId: destAccount.id,
@@ -101,26 +106,34 @@ export class TransferMoneyUseCase {
         description: command.description ?? null,
       });
 
-      await ctx.transactions.create({
-        accountId: sourceAccount.id,
-        transferId: transferRecord.id,
-        transactionType: 'DEBIT',
-        referenceType: 'TRANSFER_OUT',
-        amount: command.amount,
-        balanceAfter: newSourceBalance,
-        description: command.description ?? null,
-      });
 
-      await ctx.transactions.create({
-        accountId: destAccount.id,
-        transferId: transferRecord.id,
-        transactionType: 'CREDIT',
-        referenceType: 'TRANSFER_IN',
-        amount: command.amount,
-        balanceAfter: newDestBalance,
-        description: command.description ?? null,
-      });
+      const entries = [
+        {
+          accountId: sourceAccount.id,
+          transferId: transferRecord.id,
+          transactionType: 'DEBIT' as const,
+          referenceType: 'TRANSFER_OUT' as const,
+          amount: command.amount,
+          balanceAfter: newSourceBalance,
+          description: command.description ?? null,
+        },
+        {
+          accountId: destAccount.id,
+          transferId: transferRecord.id,
+          transactionType: 'CREDIT' as const,
+          referenceType: 'TRANSFER_IN' as const,
+          amount: command.amount,
+          balanceAfter: newDestBalance,
+          description: command.description ?? null,
+        },
+      ];
 
+      if (ctx.transactions.createMany) {
+        await ctx.transactions.createMany(entries);
+      } else {
+        await ctx.transactions.create(entries[0]);
+        await ctx.transactions.create(entries[1]);
+      }
       return { transfer: transferRecord, isReplay: false };
     });
   }
