@@ -51,6 +51,22 @@ class EnvironmentVariables {
   @Min(4)
   @Max(15)
   BCRYPT_ROUNDS: number = 12;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  BCRYPT_MAX_CONCURRENT: number = 2;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  BCRYPT_MAX_QUEUE: number = 0;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  BCRYPT_QUEUE_TIMEOUT_MS: number = 500;
 }
 
 export function validateEnv(

@@ -1,5 +1,13 @@
 import { AppError } from "@src/common/domain/errors";
 
+export class AuthCapacityExceededError extends AppError {
+  readonly errorCode = "AUTH_CAPACITY_EXCEEDED";
+  readonly httpStatus = 503;
+  constructor() {
+    super("Authentication capacity temporarily exhausted");
+  }
+}
+
 export class EmailAlreadyExistsError extends AppError {
   readonly errorCode = "EMAIL_EXISTS";
   readonly httpStatus = 409;
