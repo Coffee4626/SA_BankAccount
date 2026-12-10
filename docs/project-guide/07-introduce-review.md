@@ -41,6 +41,5 @@ Tài liệu ghi chép các đánh đổi kỹ thuật, bài học rút ra và đ
 ## 3. Các giới hạn hiện tại và hướng nâng cấp
 
 Dù hệ thống đã giải quyết trọn vẹn các yêu cầu cốt lõi của Giai đoạn 1, nhóm cũng tự đánh giá một số điểm có thể mở rộng thêm trong thực tế:
-1. **Kiểm tra Payload Hash trong Idempotency:** Hiện tại hệ thống đối chiếu theo cặp tài khoản nguồn và key. Hướng nâng cấp tiếp theo là lưu thêm mã băm SHA-256 của Request Body để báo lỗi nếu client cố tình dùng cùng một key nhưng thay đổi số tiền hoặc tài khoản nhận.
-2. **Cơ chế Phân trang Keyset:** API xem lịch sử giao dịch hiện dùng phân trang dạng offset và limit. Với bảng giao dịch hàng triệu dòng, nên chuyển sang phân trang bằng con trỏ để tối ưu tốc độ quét index.
-3. **Trigger cấm sửa hoặc xóa trực tiếp trên bảng sổ cái:** Hiện tại API không có endpoint nào sửa hay xóa bảng `financial_transactions`. Tuy nhiên, để ngăn chặn cả quyền can thiệp trực tiếp của quản trị viên database, có thể viết thêm PostgreSQL Trigger để cấm cập nhật hoặc xóa dòng trong bảng này.
+1. **Cơ chế Phân trang Keyset:** API xem lịch sử giao dịch hiện dùng phân trang dạng offset và limit. Với bảng giao dịch hàng triệu dòng, nên chuyển sang phân trang bằng con trỏ để tối ưu tốc độ quét index.
+2. **Trigger cấm sửa hoặc xóa trực tiếp trên bảng sổ cái:** Hiện tại API không có endpoint nào sửa hay xóa bảng `financial_transactions`. Tuy nhiên, để ngăn chặn cả quyền can thiệp trực tiếp của quản trị viên database, có thể viết thêm PostgreSQL Trigger để cấm cập nhật hoặc xóa dòng trong bảng này.
