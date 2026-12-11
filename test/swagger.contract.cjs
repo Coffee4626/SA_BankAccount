@@ -9,13 +9,19 @@ const { AccountsController } = require('../dist/modules/accounts/presentation/ht
 const { TransactionController } = require('../dist/modules/money-movement/presentation/http/transactions.controller');
 const { TransfersController } = require('../dist/modules/money-movement/presentation/http/transfers.controller');
 
+const securityConfig = require('../dist/common/config/security.config').default;
+
 const controllers = [AuthController, AccountsController, TransactionController, TransfersController];
 const dependencies = [...new Set(controllers.flatMap(controller =>
   Reflect.getMetadata('design:paramtypes', controller) ?? []))];
 class DocumentationModule {}
 Module({
   controllers,
-  providers: dependencies.map(provide => ({ provide, useValue: {} })),
+  providers: [
+    ...dependencies.map(provide => ({ provide, useValue: {} })),
+    // AuthController dùng AuthRateLimitGuard, guard cần cấu hình security.
+    { provide: securityConfig.KEY, useValue: { authRateLimitPerMinute: 0 } },
+  ],
 })(DocumentationModule);
 
 async function createApp(environment) {
