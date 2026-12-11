@@ -45,7 +45,12 @@ describe('Identity Module Integration Tests (Real Postgres)', () => {
     await prisma.$connect();
 
     const userRepository = new PrismaUserRepository(prisma);
-    const passwordHasher = new BcryptPasswordHasher({ bcryptRounds: 4 } as any);
+    const passwordHasher = new BcryptPasswordHasher({
+      bcryptRounds: 4,
+      bcryptMaxConcurrent: 0, // tat bulkhead trong test
+      bcryptMaxQueue: 0,
+      bcryptQueueTimeoutMs: 500,
+    } as any);
     jwtTokenService = new JwtTokenService({
       accessSecret: 'test-jwt-access-secret-key-min-32-chars-long!',
       accessTtl: '15m',
