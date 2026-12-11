@@ -19,6 +19,12 @@ export class FakeUnitOfWork implements UnitOfWorkPort {
           lockForUpdate: async (accountId) => {
             return this.accountsDb.get(accountId) || null;
           },
+          lockPairForUpdate: async (firstId, secondId) => {
+            return [
+              this.accountsDb.get(firstId) || null,
+              this.accountsDb.get(secondId) || null,
+            ];
+          },
           findByAccountNumber: async (accountNumber) => {
             for (const acc of this.accountsDb.values()) {
               if (acc.accountNumber === accountNumber) {
@@ -35,6 +41,11 @@ export class FakeUnitOfWork implements UnitOfWorkPort {
           }
         },
         transactions: {
+          createMany: async (inputs) => {
+            for (const input of inputs) {
+              await ctx.transactions.create(input);
+            }
+          },
           create: async (input) => {
             const record: TransactionEntryRecord  = { 
               ...input, 
