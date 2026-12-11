@@ -215,7 +215,7 @@ Thành công **201** nếu mới, **200** nếu replay. `data` là transfer, kh�
 
 Lỗi chính: thiếu/sai header trả `400 HTTP_ERROR`; nguồn trùng đích trả `400 SAME_ACCOUNT_TRANSFER`; nguồn không sở hữu, đích không tồn tại hoặc đích CLOSED với chuyển mới trả 404; nguồn CLOSED với chuyển mới hoặc thiếu tiền trả 409.
 
-**Quy tắc replay:** server tra đích và kiểm tra nguồn khác đích trước bước tìm transfer cũ. Việc nhận diện transfer cũ dựa trên nguồn và key, không so sánh payload/hash. Khi key được dùng với dữ liệu khác, kết quả phụ thuộc các bước kiểm tra này và có thể là transfer cũ thay vì lỗi `409`. Replay cùng payload được kiểm tra quyền sở hữu, nhưng không bị chặn chỉ vì tài khoản đã đóng sau giao dịch. Xem [thứ tự xử lý](04-business-rules.md).
+**Quy tắc replay:** server tra đích và kiểm tra nguồn khác đích trước bước tìm transfer cũ. Transfer cũ được tìm theo nguồn và key, sau đó đối chiếu tài khoản đích, `amount` và `description`. Khác bất kỳ trường nào trả `409 IDEMPOTENCY_KEY_REUSED` và không chuyển tiền. Replay cùng payload được kiểm tra quyền sở hữu, nhưng không bị chặn chỉ vì tài khoản đã đóng sau giao dịch. Xem [thứ tự xử lý](04-business-rules.md).
 
 ## 6. Mã lỗi
 

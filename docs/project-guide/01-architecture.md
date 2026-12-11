@@ -307,7 +307,7 @@ Lỗi nghiệp vụ kế thừa `AppError`, khai báo `errorCode` và `httpStatu
 
 **Xác thực không thay thế phân quyền.** User A có JWT hợp lệ sẽ qua guard, nhưng không được chuyển tiền từ tài khoản của user B. `TransfersController` lấy `initiatedByUserId` từ `user.sub`, không nhận danh tính này tùy ý từ body. `TransferMoneyUseCase` kiểm tra chủ tài khoản nguồn trước khi trả kết quả replay hoặc thực hiện chuyển mới. Nguồn không tồn tại hoặc không thuộc người gọi đều trả `404`.
 
-Các cơ chế transaction, row lock và idempotency bảo vệ tính đúng đắn của giao dịch; chúng không thay thế kiểm tra JWT và quyền sở hữu. Khi thử lại chuyển tiền, client cần gửi cùng key và payload; hiện tại use case chưa đối chiếu toàn bộ payload với giao dịch cũ khi tìm thấy cùng key.
+Các cơ chế transaction, row lock và idempotency bảo vệ tính đúng đắn của giao dịch; chúng không thay thế kiểm tra JWT và quyền sở hữu. Khi thử lại chuyển tiền, client cần gửi cùng key và payload; cùng key nhưng khác tài khoản đích, số tiền hoặc mô tả sẽ bị từ chối với `409 IDEMPOTENCY_KEY_REUSED`.
 
 ### 5.3. Luồng đăng nhập: bcrypt và JWT nằm ở đâu?
 
