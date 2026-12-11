@@ -19,15 +19,16 @@ import { LoggerService } from "@src/common/observability";
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
+  implements OnModuleInit, OnModuleDestroy {
   constructor(
     configService: ConfigService,
     private readonly logger: LoggerService,
   ) {
     const connectionString = configService.getOrThrow<string>("database.url");
-    const adapter = new PrismaPg({ connectionString });
-
+    const adapter = new PrismaPg({
+      connectionString,
+      max: Number(process.env.DB_POOL_MAX ?? 15),
+    });
     super({ adapter });
   }
 
