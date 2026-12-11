@@ -100,4 +100,11 @@ describe('BcryptPasswordHasher', () => {
       jest.useRealTimers();
     }
   });
+
+  it('needsRehash: true khi số vòng trong hash khác cấu hình hiện tại', () => {
+    const h = new BcryptPasswordHasher({ ...mockConfig, bcryptRounds: 10 });
+    expect(h.needsRehash('$2b$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234')).toBe(false);
+    expect(h.needsRehash('$2b$12$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234')).toBe(true);
+    expect(h.needsRehash('not-a-bcrypt-hash')).toBe(true);
+  });
 });

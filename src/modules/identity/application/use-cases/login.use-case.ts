@@ -2,6 +2,7 @@ import type { TokenServicePort } from "@src/common/security/ports";
 import type {
   UserRepositoryPort,
   PasswordHasherPort,
+  LoginAttemptsPort,
 } from "@src/modules/identity/application/ports";
 import { randomBytes } from "node:crypto";
 import { InvalidCredentialsError } from "@src/modules/identity/domain/errors";
@@ -22,6 +23,7 @@ export class LoginUseCase {
     private readonly userRepository: UserRepositoryPort,
     private readonly passwordHasher: PasswordHasherPort,
     private readonly tokenService: TokenServicePort,
+    private readonly loginAttempts: LoginAttemptsPort,
   ) {}
 
   /** Tao san hash gia luc khoi dong de request dau tien khong bi cham hon. */
@@ -35,8 +37,19 @@ export class LoginUseCase {
     return this.dummyHash;
   }
 
+  private async rehash(userId: string, password: string): Promise<void> {
+    try {
+      const passwordHash = await this.passwordHasher.hash(password);
+      await this.userRepository.updatePasswordHash(userId, passwordHash);
+    } catch {
+      // bỏ qua: giữ hash cũ, vẫn đăng nhập được
+    }
+  }
+
   async execute(dto: LoginCommand) {
     const normalizedEmail = dto.email.trim().toLowerCase();
+    // Chặn trước bcrypt: email đang bị khoá thì không tốn CPU băm.
+    this.loginAttempts.assertNotLocked(normalizedEmail);
     const user = await this.userRepository.findByEmail(normalizedEmail);
 
     // QUAN TRONG: du user co ton tai hay khong, van phai throw DUNG 1 loai loi
@@ -50,7 +63,15 @@ export class LoginUseCase {
         );
 
     if (!user || !isPasswordValid) {
+      this.loginAttempts.recordFailure(normalizedEmail);
       throw new InvalidCredentialsError();
+    }
+    this.loginAttempts.reset(normalizedEmail);
+
+    // Hash tạo với số vòng bcrypt cũ (vd. 12 trước khi hạ xuống 10): băm lại bằng
+    // cấu hình hiện tại. Lỗi ở bước này không làm hỏng lần đăng nhập, lần sau thử lại.
+    if (this.passwordHasher.needsRehash(user.passwordHash)) {
+      await this.rehash(user.id, dto.password);
     }
 
     const accessToken = await this.tokenService.signAccessToken(user.id);

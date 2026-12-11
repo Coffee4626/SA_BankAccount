@@ -1,3 +1,4 @@
+import { InMemoryLoginAttempts } from '@src/modules/identity/infrastructure/security/in-memory-login-attempts';
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { config as loadEnv } from 'dotenv';
@@ -57,7 +58,7 @@ describe('Identity Module Integration Tests (Real Postgres)', () => {
     } as any);
 
     registerUseCase = new RegisterUserUseCase(userRepository, passwordHasher);
-    loginUseCase = new LoginUseCase(userRepository, passwordHasher, jwtTokenService);
+    loginUseCase = new LoginUseCase(userRepository, passwordHasher, jwtTokenService, new InMemoryLoginAttempts({ loginMaxFailures: 0, loginLockSeconds: 900 }));
   });
 
   afterAll(async () => {

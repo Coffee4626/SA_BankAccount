@@ -3,8 +3,18 @@ import { AppError } from "@src/common/domain/errors";
 export class AuthCapacityExceededError extends AppError {
   readonly errorCode = "AUTH_CAPACITY_EXCEEDED";
   readonly httpStatus = 503;
+  readonly retryAfterSeconds = 1;
   constructor() {
     super("Authentication capacity temporarily exhausted");
+  }
+}
+
+/** Email này nhập sai mật khẩu quá nhiều lần → tạm khoá đăng nhập. */
+export class TooManyLoginAttemptsError extends AppError {
+  readonly errorCode = "TOO_MANY_LOGIN_ATTEMPTS";
+  readonly httpStatus = 429;
+  constructor(readonly retryAfterSeconds: number) {
+    super("Too many failed login attempts, retry later");
   }
 }
 

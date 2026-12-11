@@ -3,28 +3,86 @@ import { UserRepositoryPort } from '@src/modules/identity/application/ports/user
 import { PasswordHasherPort } from '@src/modules/identity/application/ports/password-hasher.port';
 import { TokenServicePort } from '@src/common/security/ports/token-service.port';
 import { User } from '@src/modules/identity/domain/entities/user.entity';
-import { InvalidCredentialsError } from '@src/modules/identity/domain/errors/identity.errors';
+import { InvalidCredentialsError, TooManyLoginAttemptsError } from '@src/modules/identity/domain/errors/identity.errors';
+import { InMemoryLoginAttempts } from '@src/modules/identity/infrastructure/security/in-memory-login-attempts';
 
 describe('LoginUseCase', () => {
   let useCase: LoginUseCase;
   let mockUserRepo: jest.Mocked<UserRepositoryPort>;
   let mockPasswordHasher: jest.Mocked<PasswordHasherPort>;
   let mockTokenService: jest.Mocked<TokenServicePort>;
+  let attempts: InMemoryLoginAttempts;
+  let clock: number;
 
   beforeEach(() => {
     mockUserRepo = {
       findByEmail: jest.fn(),
       create: jest.fn(),
+      updatePasswordHash: jest.fn(),
     };
     mockPasswordHasher = {
       hash: jest.fn(),
       compare: jest.fn(),
+      needsRehash: jest.fn().mockReturnValue(false),
     };
     mockTokenService = {
       signAccessToken: jest.fn(),
       verifyAccessToken: jest.fn(),
     };
-    useCase = new LoginUseCase(mockUserRepo, mockPasswordHasher, mockTokenService);
+    clock = 1_000_000;
+    attempts = new InMemoryLoginAttempts({ loginMaxFailures: 3, loginLockSeconds: 60 }, () => clock);
+    useCase = new LoginUseCase(mockUserRepo, mockPasswordHasher, mockTokenService, attempts);
+  });
+
+  const makeUser = () => new User('user-123', 'test@example.com', 'Nguyen Van A', 'hashed_password', new Date(), new Date());
+
+  it('khoá email sau N lần sai, kể cả email không tồn tại, và không chạy bcrypt khi đang khoá', async () => {
+    mockUserRepo.findByEmail.mockResolvedValue(null);
+    mockPasswordHasher.compare.mockResolvedValue(false);
+    for (let i = 0; i < 3; i++) {
+      await expect(useCase.execute({ email: 'ghost@example.com', password: 'x' })).rejects.toThrow(InvalidCredentialsError);
+    }
+    mockPasswordHasher.compare.mockClear();
+    const locked = useCase.execute({ email: ' Ghost@Example.com ', password: 'x' });
+    await expect(locked).rejects.toThrow(TooManyLoginAttemptsError);
+    await expect(locked).rejects.toMatchObject({ httpStatus: 429, retryAfterSeconds: 60 });
+    expect(mockPasswordHasher.compare).not.toHaveBeenCalled();
+
+    clock += 60_000; // hết thời gian khoá
+    await expect(useCase.execute({ email: 'ghost@example.com', password: 'x' })).rejects.toThrow(InvalidCredentialsError);
+  });
+
+  it('đăng nhập đúng xoá bộ đếm sai', async () => {
+    mockUserRepo.findByEmail.mockResolvedValue(makeUser());
+    mockTokenService.signAccessToken.mockResolvedValue('jwt');
+    mockPasswordHasher.compare.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await expect(useCase.execute({ email: 'test@example.com', password: 'bad' })).rejects.toThrow(InvalidCredentialsError);
+    await expect(useCase.execute({ email: 'test@example.com', password: 'bad' })).rejects.toThrow(InvalidCredentialsError);
+    await useCase.execute({ email: 'test@example.com', password: 'good' });
+    mockPasswordHasher.compare.mockResolvedValue(false);
+    await expect(useCase.execute({ email: 'test@example.com', password: 'bad' })).rejects.toThrow(InvalidCredentialsError);
+    await expect(useCase.execute({ email: 'test@example.com', password: 'bad' })).rejects.toThrow(InvalidCredentialsError);
+  });
+
+  it('băm lại mật khẩu khi hash dùng số vòng cũ', async () => {
+    mockUserRepo.findByEmail.mockResolvedValue(makeUser());
+    mockPasswordHasher.compare.mockResolvedValue(true);
+    mockPasswordHasher.needsRehash.mockReturnValue(true);
+    mockPasswordHasher.hash.mockResolvedValue('new-hash');
+    mockTokenService.signAccessToken.mockResolvedValue('jwt');
+    await useCase.execute({ email: 'test@example.com', password: 'Password123!' });
+    expect(mockPasswordHasher.hash).toHaveBeenCalledWith('Password123!');
+    expect(mockUserRepo.updatePasswordHash).toHaveBeenCalledWith('user-123', 'new-hash');
+  });
+
+  it('lỗi khi băm lại không làm hỏng lần đăng nhập', async () => {
+    mockUserRepo.findByEmail.mockResolvedValue(makeUser());
+    mockPasswordHasher.compare.mockResolvedValue(true);
+    mockPasswordHasher.needsRehash.mockReturnValue(true);
+    mockPasswordHasher.hash.mockRejectedValue(new Error('busy'));
+    mockTokenService.signAccessToken.mockResolvedValue('jwt');
+    await expect(useCase.execute({ email: 'test@example.com', password: 'p' })).resolves.toMatchObject({ accessToken: 'jwt' });
+    expect(mockUserRepo.updatePasswordHash).not.toHaveBeenCalled();
   });
 
   it('đăng nhập thành công khi email và password đúng', async () => {

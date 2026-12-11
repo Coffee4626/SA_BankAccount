@@ -43,6 +43,10 @@ export class PrismaUserRepository implements UserRepositoryPort {
     }
   }
 
+  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  }
+
   private toDomain(record: PrismaUser): User {
     return new User(
       record.id,

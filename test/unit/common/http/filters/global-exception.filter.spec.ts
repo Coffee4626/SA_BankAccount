@@ -1,7 +1,7 @@
 import { ArgumentsHost, HttpException } from '@nestjs/common';
 import { GlobalExceptionFilter } from '@src/common/http/filters/global-exception.filter';
 import { AppError } from '@src/common/domain/errors/app.error';
-import { UnauthorizedError } from '@src/common/domain/errors/common.errors';
+import { RateLimitedError, UnauthorizedError } from '@src/common/domain/errors/common.errors';
 
 describe('GlobalExceptionFilter', () => {
   let filter: GlobalExceptionFilter;
@@ -15,6 +15,7 @@ describe('GlobalExceptionFilter', () => {
     mockResponse = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn(),
+      setHeader: jest.fn(),
     };
 
     mockRequest = { requestId: 'test-request-id' };
@@ -28,6 +29,17 @@ describe('GlobalExceptionFilter', () => {
   });
 
   describe('AppError (lỗi nghiệp vụ)', () => {
+    it('gửi header Retry-After (làm tròn lên, tối thiểu 1) khi lỗi có retryAfterSeconds', () => {
+      filter.catch(new RateLimitedError(12.2), mockHost);
+      expect(mockResponse.setHeader).toHaveBeenCalledWith('Retry-After', '13');
+      expect(mockResponse.status).toHaveBeenCalledWith(429);
+    });
+
+    it('không gửi Retry-After cho lỗi thường', () => {
+      filter.catch(new UnauthorizedError('INVALID_TOKEN'), mockHost);
+      expect(mockResponse.setHeader).not.toHaveBeenCalled();
+    });
+
     it('trả về đúng envelope cho AppError', () => {
       filter.catch(new UnauthorizedError('INVALID_TOKEN'), mockHost);
 

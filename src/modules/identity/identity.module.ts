@@ -5,6 +5,9 @@ import { AuthController } from "./presentation/http/auth.controller";
 import { RegisterUserUseCase } from "./application/use-cases/register-user.use-case";
 import { LoginUseCase } from "./application/use-cases/login.use-case";
 import { USER_REPOSITORY, type UserRepositoryPort } from "./application/ports/user.repository.port";
+import { LOGIN_ATTEMPTS, type LoginAttemptsPort } from "./application/ports/login-attempts.port";
+import { InMemoryLoginAttempts } from "./infrastructure/security/in-memory-login-attempts";
+import { AuthRateLimitGuard } from "./presentation/http/auth-rate-limit.guard";
 import { PASSWORD_HASHER, type PasswordHasherPort } from "./application/ports/password-hasher.port";
 import { PrismaUserRepository } from "./infrastructure/persistence/prisma-user.repository";
 import { BcryptPasswordHasher } from "./infrastructure/security/bcrypt-password-hasher";
@@ -26,15 +29,18 @@ import { JwtTokenService } from "./infrastructure/security/jwt-token.service";
         repository: UserRepositoryPort,
         hasher: PasswordHasherPort,
         tokens: TokenServicePort,
+        attempts: LoginAttemptsPort,
       ) => {
-        const useCase = new LoginUseCase(repository, hasher, tokens);
+        const useCase = new LoginUseCase(repository, hasher, tokens, attempts);
         await useCase.prepareDummyHash();
         return useCase;
       },
-      inject: [USER_REPOSITORY, PASSWORD_HASHER, TOKEN_SERVICE],
+      inject: [USER_REPOSITORY, PASSWORD_HASHER, TOKEN_SERVICE, LOGIN_ATTEMPTS],
     },
     { provide: USER_REPOSITORY, useClass: PrismaUserRepository },
     { provide: PASSWORD_HASHER, useClass: BcryptPasswordHasher },
+    { provide: LOGIN_ATTEMPTS, useClass: InMemoryLoginAttempts },
+    AuthRateLimitGuard,
     JwtTokenService,
     { provide: TOKEN_SERVICE, useExisting: JwtTokenService },
   ],

@@ -1,3 +1,4 @@
+import { InMemoryLoginAttempts } from '@src/modules/identity/infrastructure/security/in-memory-login-attempts';
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { config as loadEnv } from 'dotenv';
@@ -82,7 +83,7 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
       accessTtl: '15m',
     } as any);
     registerUseCase = new RegisterUserUseCase(userRepository, passwordHasher);
-    loginUseCase = new LoginUseCase(userRepository, passwordHasher, jwtTokenService);
+    loginUseCase = new LoginUseCase(userRepository, passwordHasher, jwtTokenService, new InMemoryLoginAttempts({ loginMaxFailures: 0, loginLockSeconds: 900 }));
 
     const accountRepository = new PrismaAccountRepository(prisma);
     openAccountUseCase = new OpenAccountUseCase(accountRepository);

@@ -30,6 +30,12 @@ export class BcryptPasswordHasher implements PasswordHasherPort {
     return this.run(() => bcrypt.compare(plainPassword, passwordHash));
   }
 
+  needsRehash(passwordHash: string): boolean {
+    // Định dạng bcrypt: $2b$<số vòng>$... ; hash lạ thì coi như cần băm lại.
+    const match = /^\$2[aby]\$(\d{2})\$/.exec(passwordHash);
+    return !match || Number(match[1]) !== this.config.bcryptRounds;
+  }
+
   private async run<T>(operation: () => Promise<T>): Promise<T> {
     const limit = this.config.bcryptMaxConcurrent;
     if (limit === 0) return operation();

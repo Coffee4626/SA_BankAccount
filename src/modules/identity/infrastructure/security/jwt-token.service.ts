@@ -33,7 +33,10 @@ export class JwtTokenService implements TokenServicePort {
 
   async verifyAccessToken(token: string): Promise<AccessTokenPayload> {
     try {
-      const payload = jwt.verify(token, this.config.accessSecret as string) as {
+      // Chỉ chấp nhận đúng thuật toán đã dùng để ký, không để token tự chọn thuật toán.
+      const payload = jwt.verify(token, this.config.accessSecret as string, {
+        algorithms: ["HS256"],
+      }) as {
         sub: string;
       };
       return { sub: payload.sub };
