@@ -1,36 +1,36 @@
-# Những gì phải sửa khi gộp các nhánh cải tiến
+# 06 — Sửa lỗi khi gộp nhánh
 
-Các PR #1–#5 và #7 được làm song song, mỗi PR tự chạy đúng trên nhánh của nó. Khi gộp chung vào nhánh `improvement/integration`, có 3 xung đột chữ và 4 lỗi chỉ lộ ra khi chạy chung. Trang này ghi lại từng chỗ.
+Các PR làm song song, mỗi PR chạy đúng trên nhánh riêng. Gộp vào `improvement/integration` lộ ra 2 chỗ xung đột và 5 lỗi.
 
-## 1. Thứ tự gộp
+## Thứ tự gộp
 
-| Bước | Nhánh | Nội dung | Xung đột |
-| :--- | :--- | :--- | :--- |
-| 1 | `feat/idempotency-payload-check` (PR #7) | Từ chối key dùng lại | Không |
-| 2 | `docs/performance-scaling-reports` (PR #4) | Gồm luôn PR #1, #2, #3 vì các PR này xếp chồng lên nhau | `transfer-money.use-case.ts` (phần import) |
-| 3 | `perf/bulkhead` (PR #5) | Bulkhead bcrypt | `.env.example`, `docker-compose.yml`, `env.schema.ts` |
+| Bước | Nhánh | Xung đột |
+| :--- | :--- | :--- |
+| 1 | PR #7 `feat/idempotency-payload-check` | Không |
+| 2 | PR #4 `docs/performance-scaling-reports` (gồm #1, #2, #3 — các PR xếp chồng) | Import trong `transfer-money.use-case.ts` |
+| 3 | PR #5 `perf/bulkhead` | `.env.example`, `docker-compose.yml`, `env.schema.ts` |
 
-Do PR #4 chứa toàn bộ commit của #1, #2, #3, chỉ cần gộp #4. Các PR #1–#3 có thể đóng lại.
+PR #1–#3 nằm trọn trong #4 → có thể đóng.
 
-## 2. Xung đột chữ
+## Xung đột
 
-- **`transfer-money.use-case.ts`**: PR #7 thêm `IdempotencyKeyReusedError` vào import, PR #2 sửa định dạng cùng khối import. Giữ cả hai.
-- **`BCRYPT_ROUNDS` ở 3 file cấu hình**: PR #3 hạ xuống `10`, PR #5 (làm trước khi có PR #3) vẫn để `12` và thêm 3 biến bulkhead. Kết quả gộp: `BCRYPT_ROUNDS=10` **cộng** 3 biến bulkhead.
+- **Import `transfer-money.use-case.ts`:** #7 thêm `IdempotencyKeyReusedError`, #2 đổi định dạng. Giữ cả hai.
+- **`BCRYPT_ROUNDS`:** #3 để 10, #5 (làm trước #3) để 12 và thêm 3 biến bulkhead. Chốt: 10 + 3 biến bulkhead.
 
-## 3. Lỗi chỉ lộ ra khi chạy chung
+## Lỗi
 
-| # | Lỗi | Do đâu | Cách sửa | Commit |
+| # | Lỗi | Nguyên nhân | Sửa | Commit |
 | :---: | :--- | :--- | :--- | :---: |
-| 1 | Email không tồn tại trả lời chậm hơn email có thật ~4 lần → đoán được email nào đã đăng ký | Hash giả trong `LoginUseCase` viết cứng 12 vòng, PR #3 hạ hash thật xuống 10 vòng | Tạo hash giả lúc khởi động bằng chính `PasswordHasher`. Chi tiết: [03-bcrypt-rounds.md](03-bcrypt-rounds.md#4c-lỗi-bảo-mật-phát-sinh-và-đã-sửa-khi-gộp-nhánh) | `8f6038b` |
-| 2 | `app.config.ts` vẫn để mặc định `"12"` trong khi `env.schema.ts` là `10` | PR #3 sót một file | Đổi thành `"10"` (thực tế `ConfigModule` ghi giá trị đã kiểm tra vào `process.env` nên chạy vẫn đúng, nhưng hai chỗ phải khớp nhau) | `8f6038b` |
-| 3 | Unit test không chạy code chuyển tiền mới | PR #2 khai báo `lockPairForUpdate?`, `createMany?` là tuỳ chọn, kèm nhánh dự phòng kiểu cũ | Bắt buộc 2 hàm, bỏ nhánh dự phòng, cài vào `FakeUnitOfWork` | `bc57894` |
-| 4 | 6 integration test trả `503 AUTH_CAPACITY_EXCEEDED` | PR #5 thêm cấu hình bulkhead, test vẫn tạo hasher với `{ bcryptRounds: 4 }` | Truyền đủ cấu hình, tắt bulkhead trong test | `cb84274` |
-| 5 | `banking-flow.spec.ts` fail (có sẵn từ `main`) | Adapter Prisma ép kiểu `as unknown as`, nên số tiền lúc chạy là `Prisma.Decimal` chứ không phải `string` như khai báo | Đổi `Decimal` → `string` ngay trong adapter (`toTransferRecord`, `toTransactionEntryRecord`) | `fa633fe` |
+| 1 | Email không tồn tại trả lời chậm hơn ~4 lần → đoán được email đã đăng ký | Hash giả trong login viết cứng 12 vòng, #3 hạ hash thật xuống 10 | Tạo hash giả lúc khởi động bằng `PasswordHasher` ([03](03-bcrypt-rounds.md#lỗi-bảo-mật-phát-sinh-đã-sửa-khi-gộp)) | `8f6038b` |
+| 2 | `app.config.ts` mặc định `"12"`, `env.schema.ts` là `10` | #3 sót một file | Đổi `"10"` (chạy vẫn đúng vì `ConfigModule` ghi giá trị đã kiểm tra vào `process.env`, nhưng phải khớp) | `8f6038b` |
+| 3 | Unit test không chạy code chuyển tiền mới | #2 để `lockPairForUpdate?`, `createMany?` tuỳ chọn + nhánh cũ | Bắt buộc 2 hàm, bỏ nhánh cũ, cài vào `FakeUnitOfWork` | `bc57894` |
+| 4 | 6 integration test trả `503` | Test tạo hasher thiếu cấu hình bulkhead của #5 | Truyền đủ, tắt bulkhead trong test | `cb84274` |
+| 5 | `banking-flow.spec.ts` fail (có sẵn từ `main`) | Adapter Prisma ép kiểu `as unknown as` → số tiền là `Decimal`, không phải `string` | Đổi `Decimal` → `string` trong adapter | `fa633fe` |
 
-Ví dụ cho lỗi 5 — `src/modules/money-movement/infrastructure/persistence/prisma-unit-of-work.ts`:
+Lỗi 5 — `prisma-unit-of-work.ts`:
 
 ```ts
-// Trước: kiểu nói là string, nhưng giá trị thật vẫn là Prisma.Decimal
+// Trước: khai báo string, giá trị thật là Prisma.Decimal
 return record as unknown as TransactionEntryRecord;
 
 // Sau
@@ -41,13 +41,13 @@ function toTransactionEntryRecord(record: { amount: DecimalLike; balanceAfter: D
 }
 ```
 
-JSON trả về cho client không đổi (Prisma vốn đã in `Decimal` thành chuỗi), nên không ảnh hưởng API.
+JSON trả cho client không đổi (Prisma vốn in `Decimal` thành chuỗi).
 
-## 4. Kết quả kiểm thử sau khi gộp
+## Test sau khi gộp
 
-| Bộ test | `main` trước khi gộp | Nhánh gộp |
+| Bộ test | `main` | Nhánh gộp |
 | :--- | :---: | :---: |
-| Unit (`npm test`) | 172/172 | **178/178** |
-| Integration (`jest.integration.config.js`, PostgreSQL 15) | 45/46 | **46/46** |
-| E2E HTTP (`npm run test:e2e`) | 6/6 | **8/8** |
-| Swagger contract (`npm run test:swagger`) | đạt | **đạt** |
+| Unit | 172/172 | **178/178** |
+| Integration (PostgreSQL 15) | 45/46 | **46/46** |
+| E2E HTTP | 6/6 | **8/8** |
+| Swagger | đạt | **đạt** |
