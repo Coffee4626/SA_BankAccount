@@ -3,23 +3,37 @@ import type {
   UserRepositoryPort,
   PasswordHasherPort,
 } from "@src/modules/identity/application/ports";
+import { randomBytes } from "node:crypto";
 import { InvalidCredentialsError } from "@src/modules/identity/domain/errors";
 
 export interface LoginCommand {
   email: string;
   password: string;
 }
-// Hash bcrypt gia dung khi user khong ton tai, de bcrypt.compare van ton thoi gian
-// tinh toan tuong duong truong hop user ton tai - giam kha nang do email qua timing.
-const DUMMY_HASH =
-  "$2b$12$CwTycUXWue0Thq9StjUM0uJ8i6ByfLwqOAn9d.Xz3.dK5xj5v5x5e";
-
+// Khi email khong ton tai, van chay bcrypt.compare voi mot hash gia de thoi gian
+// phan hoi giong truong hop email co that (chong do email qua timing).
+// Hash gia PHAI duoc tao bang cung BCRYPT_ROUNDS voi hash that: neu co dinh
+// "$2b$12$..." ma he thong dung rounds 10 thi email khong ton tai cham hon ~4 lan
+// va lo ra email nao da dang ky.
 export class LoginUseCase {
+  private dummyHash?: Promise<string>;
+
   constructor(
     private readonly userRepository: UserRepositoryPort,
     private readonly passwordHasher: PasswordHasherPort,
     private readonly tokenService: TokenServicePort,
   ) {}
+
+  /** Tao san hash gia luc khoi dong de request dau tien khong bi cham hon. */
+  prepareDummyHash(): Promise<string> {
+    this.dummyHash ??= Promise.resolve()
+      .then(() => this.passwordHasher.hash(randomBytes(32).toString("hex")))
+      .catch((error: unknown) => {
+        this.dummyHash = undefined; // lan sau thu tao lai
+        throw error;
+      });
+    return this.dummyHash;
+  }
 
   async execute(dto: LoginCommand) {
     const normalizedEmail = dto.email.trim().toLowerCase();
@@ -30,7 +44,10 @@ export class LoginUseCase {
     // trong he thong khong" qua noi dung/hanh vi loi.
     const isPasswordValid = user
       ? await this.passwordHasher.compare(dto.password, user.passwordHash)
-      : await this.passwordHasher.compare(dto.password, DUMMY_HASH);
+      : await this.passwordHasher.compare(
+          dto.password,
+          await this.prepareDummyHash(),
+        );
 
     if (!user || !isPasswordValid) {
       throw new InvalidCredentialsError();

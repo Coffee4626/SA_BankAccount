@@ -80,6 +80,20 @@ describe('LoginUseCase', () => {
     expect(mockTokenService.signAccessToken).not.toHaveBeenCalled();
   });
 
+  it('dummy hash được tạo bằng chính passwordHasher (cùng BCRYPT_ROUNDS) và chỉ tạo một lần', async () => {
+    mockUserRepo.findByEmail.mockResolvedValue(null);
+    mockPasswordHasher.hash.mockResolvedValue('dummy-hash-from-hasher');
+    mockPasswordHasher.compare.mockResolvedValue(false);
+
+    await useCase.prepareDummyHash();
+    await expect(useCase.execute({ email: 'a@example.com', password: 'pw' })).rejects.toThrow(InvalidCredentialsError);
+    await expect(useCase.execute({ email: 'b@example.com', password: 'pw' })).rejects.toThrow(InvalidCredentialsError);
+
+    expect(mockPasswordHasher.hash).toHaveBeenCalledTimes(1);
+    expect(mockPasswordHasher.compare).toHaveBeenNthCalledWith(1, 'pw', 'dummy-hash-from-hasher');
+    expect(mockPasswordHasher.compare).toHaveBeenNthCalledWith(2, 'pw', 'dummy-hash-from-hasher');
+  });
+
   it('ném InvalidCredentialsError khi email đúng nhưng password sai', async () => {
     const command = {
       email: 'test@example.com',
