@@ -90,7 +90,9 @@ before(async () => {
   base = `http://127.0.0.1:${port}/api/v1`;
   server = spawn(process.execPath, ['dist/main.js'], {
     cwd: root, env: { ...process.env, DATABASE_URL: connectionString, NODE_ENV: 'test', PORT: String(port),
-      JWT_ACCESS_SECRET: secret, JWT_ACCESS_TTL: '15m', BCRYPT_ROUNDS: '4' },
+      JWT_ACCESS_SECRET: secret, JWT_ACCESS_TTL: '15m', BCRYPT_ROUNDS: '4',
+      // Giới hạn theo IP để cao: các test khác cũng gọi /auth từ 127.0.0.1.
+      AUTH_RATE_LIMIT_PER_MINUTE: '1000', LOGIN_MAX_FAILURES: '3', LOGIN_LOCK_SECONDS: '600' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let spawnError;
@@ -266,4 +268,51 @@ test('concurrent transfers sharing a key but not a payload: one succeeds, one co
     body: JSON.stringify({ sourceAccountId: source.id, destinationAccountNumber: destination.accountNumber, amount }),
   })).status));
   assert.deepEqual(statuses.sort(), [201, 409]);
+});
+
+test('cash deposit/withdraw: same Idempotency-Key replays, different payload conflicts, bad key rejected', async () => {
+  const a = await open(alice, '100000');
+  const key = `cash-${randomUUID()}`;
+  const body = { type: 'DEBIT', amount: '30000' };
+  const first = await http(`/accounts/${a.id}/transactions`, { method: 'POST', token: alice.token, body, headers: { 'Idempotency-Key': key }, status: 201 });
+  const replay = await http(`/accounts/${a.id}/transactions`, { method: 'POST', token: alice.token, body, headers: { 'Idempotency-Key': key }, status: 200 });
+  assert.deepEqual(replay.data, first.data);
+  await http(`/accounts/${a.id}/transactions`, { method: 'POST', token: alice.token, body: { type: 'DEBIT', amount: '1' },
+    headers: { 'Idempotency-Key': key }, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+  await http(`/accounts/${a.id}/transactions`, { method: 'POST', token: alice.token, body, headers: { 'Idempotency-Key': 'short' }, status: 400 });
+  assert.equal((await http(`/accounts/${a.id}`, { token: alice.token })).data.currentBalance, '70000');
+});
+
+test('login lockout after repeated failures returns 429 with Retry-After, and applies to unknown emails', async () => {
+  // User riêng: alice/bob đã nhập sai ở test khác, bộ đếm của họ không còn bằng 0.
+  const carol = await register('carol');
+  for (const email of [carol.registration.email, `${runId}-ghost@example.test`]) {
+    for (let i = 0; i < 3; i++) {
+      await http('/auth/login', { method: 'POST', body: { email, password: 'WrongPassword!' }, status: 401, code: 'INVALID_CREDENTIALS' });
+    }
+    const response = await fetch(`${base}/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(response.status, 429);
+    assert.equal((await response.json()).error.code, 'TOO_MANY_LOGIN_ATTEMPTS');
+    assert.ok(Number(response.headers.get('retry-after')) > 0);
+  }
+});
+
+test('security headers are set and oversized JSON bodies are rejected', async () => {
+  const response = await fetch(`${base}/accounts`, { headers: { Authorization: `Bearer ${bob.token}` } });
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-powered-by'), null);
+  assert.ok(response.headers.get('strict-transport-security'));
+  const big = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'x@example.test', password: 'a'.repeat(20_000) }),
+  });
+  assert.equal(big.status, 413);
+  assert.equal((await big.json()).error.code, 'PAYLOAD_TOO_LARGE');
+  const malformed = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"email":',
+  });
+  assert.equal(malformed.status, 400);
 });
