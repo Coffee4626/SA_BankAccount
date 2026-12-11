@@ -9,6 +9,8 @@ export abstract class AppError extends Error {
   abstract readonly errorCode: string;
   abstract readonly httpStatus: number;
   readonly details?: ErrorDetail[];
+  /** Có giá trị → GlobalExceptionFilter gửi kèm header `Retry-After` (giây). */
+  readonly retryAfterSeconds?: number;
 
   protected constructor(message: string, details?: ErrorDetail[]) {
     super(message);

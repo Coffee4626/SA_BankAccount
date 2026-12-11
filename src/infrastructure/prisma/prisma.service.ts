@@ -27,7 +27,7 @@ export class PrismaService
     const connectionString = configService.getOrThrow<string>("database.url");
     const adapter = new PrismaPg({
       connectionString,
-      max: Number(process.env.DB_POOL_MAX ?? 15),
+      max: configService.getOrThrow<number>("database.poolMax"),
     });
     super({ adapter });
   }

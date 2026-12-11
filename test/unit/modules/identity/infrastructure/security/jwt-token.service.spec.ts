@@ -43,6 +43,7 @@ describe('JwtTokenService', () => {
       expect(jwt.verify).toHaveBeenCalledWith(
         'valid.jwt.token',
         'super-secret-key-for-jwt-testing',
+        { algorithms: ['HS256'] },
       );
       expect(payload).toEqual({ sub: 'user-uuid-123' });
     });

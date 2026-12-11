@@ -14,10 +14,12 @@ describe('RegisterUserUseCase', () => {
     mockUserRepo = {
       findByEmail: jest.fn(),
       create: jest.fn(),
+      updatePasswordHash: jest.fn(),
     };
     mockPasswordHasher = {
       hash: jest.fn(),
       compare: jest.fn(),
+      needsRehash: jest.fn().mockReturnValue(false),
     };
     useCase = new RegisterUserUseCase(mockUserRepo, mockPasswordHasher);
   });

@@ -10,9 +10,8 @@ import { AppError, ErrorDetail } from "./app.error";
  * của chính module đó, KHÔNG thêm vào file này để tránh common/ phình to và bị mọi module
  * cùng sửa (chính là điều cần tránh giữa 3 người).
  *
- * Bản rút gọn (phase1-scope-reduced.md) không có role riêng biệt và không có rate limit,
- * nên KHÔNG có ForbiddenRoleError (403) / RateLimitExceededError (429) ở đây - đúng khớp
- * bảng mapping lỗi mục 6.4 của tài liệu rút gọn (chỉ còn 400/401/404/409/500).
+ * Phase 1 không có rate limit. Đợt cải tiến thêm RateLimitedError (429) cho giới hạn
+ * tần suất theo IP (dùng chung, không thuộc riêng module nào).
  */
 
 export class ValidationError extends AppError {
@@ -35,5 +34,14 @@ export class UnauthorizedError extends AppError {
       | "EXPIRED_TOKEN" = "INVALID_TOKEN",
   ) {
     super(`Access token rejected: ${reason}`);
+  }
+}
+
+/** Vượt giới hạn số request trong một khoảng thời gian (theo IP). */
+export class RateLimitedError extends AppError {
+  readonly errorCode = "RATE_LIMITED";
+  readonly httpStatus = 429;
+  constructor(readonly retryAfterSeconds: number) {
+    super("Too many requests, retry later");
   }
 }

@@ -12,6 +12,7 @@ import {
   appConfig,
   jwtConfig,
   databaseConfig,
+  securityConfig,
 } from "@src/common/config";
 
 @Module({
@@ -19,7 +20,7 @@ import {
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnv,
-      load: [appConfig, jwtConfig, databaseConfig],
+      load: [appConfig, jwtConfig, databaseConfig, securityConfig],
     }),
     ObservabilityModule,
     PrismaModule,

@@ -58,6 +58,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         },
         meta: { requestId },
       };
+      if (exception.retryAfterSeconds !== undefined) {
+        response.setHeader(
+          "Retry-After",
+          String(Math.max(1, Math.ceil(exception.retryAfterSeconds))),
+        );
+      }
       response.status(exception.httpStatus).json(body);
       return;
     }

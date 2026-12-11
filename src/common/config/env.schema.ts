@@ -67,6 +67,28 @@ class EnvironmentVariables {
   @Min(1)
   @Max(2147483647)
   BCRYPT_QUEUE_TIMEOUT_MS: number = 500;
+
+  // Số kết nối PostgreSQL mỗi instance. Nhiều instance: tổng phải <= max_connections - 3.
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(97)
+  DB_POOL_MAX: number = 15;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  AUTH_RATE_LIMIT_PER_MINUTE: number = 60;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  LOGIN_MAX_FAILURES: number = 5;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  LOGIN_LOCK_SECONDS: number = 900;
 }
 
 export function validateEnv(
