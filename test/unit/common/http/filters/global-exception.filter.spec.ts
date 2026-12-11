@@ -35,6 +35,19 @@ describe('GlobalExceptionFilter', () => {
       expect(mockResponse.status).toHaveBeenCalledWith(429);
     });
 
+    it('lỗi 4xx từ body-parser (expose = true) giữ nguyên mã, không thành 500', () => {
+      const tooLarge = Object.assign(new Error('request entity too large'), { status: 413, expose: true, type: 'entity.too.large' });
+      filter.catch(tooLarge, mockHost);
+      expect(mockResponse.status).toHaveBeenCalledWith(413);
+      expect(mockResponse.json.mock.calls[0][0].error.code).toBe('PAYLOAD_TOO_LARGE');
+    });
+
+    it('lỗi có status nhưng expose = false vẫn là 500, không lộ message', () => {
+      filter.catch(Object.assign(new Error('secret detail'), { status: 400, expose: false }), mockHost);
+      expect(mockResponse.status).toHaveBeenCalledWith(500);
+      expect(mockResponse.json.mock.calls[0][0].error.message).toBe('Unexpected internal error');
+    });
+
     it('không gửi Retry-After cho lỗi thường', () => {
       filter.catch(new UnauthorizedError('INVALID_TOKEN'), mockHost);
       expect(mockResponse.setHeader).not.toHaveBeenCalled();
