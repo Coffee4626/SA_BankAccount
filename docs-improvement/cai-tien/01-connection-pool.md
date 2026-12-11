@@ -8,6 +8,11 @@
 | **Nhánh** | `perf/db-pool-scaling` |
 | **Môi trường đo** | Kaggle Notebook (CPU VM ~4 vCPU), Node.js 24, PostgreSQL 15 cài cục bộ |
 | **Kết quả** | Chốt `DB_POOL_MAX = 15` (mặc định cũ của thư viện là `10`) |
+| **Người làm** | Wind-ltt06 — PR #1 |
+
+> **Lưu ý khi đọc số liệu trong file này.** Đây là phép đo riêng của Wind-ltt06 khi làm PR, dùng cách đo khác với bộ đo chung của nhóm
+> (40 user × 10 triệu VND, mỗi mức tải chỉ chạy 100–400 request trong vài giây, `UV_THREADPOOL_SIZE = 16`). Vì vậy số ở đây chỉ dùng để thấy xu hướng khi chọn tham số.
+> Số so sánh chính thức giữa bản gốc và bản cải tiến nằm ở [02-ket-qua-do.md](../02-ket-qua-do.md), đo bằng [bộ đo chung](../01-cach-do.md).
 
 ---
 
@@ -152,7 +157,7 @@ Bước 3 được thực hiện **2 lượt độc lập** để đánh giá đ
 
 ### 5.3. Biểu đồ
 
-![Biểu đồ khảo sát diện rộng và Grid Search DB_POOL_MAX](./chart_part1_pool_tuning.png)
+![Biểu đồ khảo sát diện rộng và Grid Search DB_POOL_MAX](../images/chart_part1_pool_tuning.png)
 
 *Hình 1. Trái: throughput `Transfer (No Contention)` của các cấu hình `10 / 30 / 20 / 15` qua 4 mức concurrency.
  Phải: median RPS (cột) và median p95 (đường) của vùng `[11 .. 17]` trong lượt B.*
@@ -193,7 +198,7 @@ Vì vậy, không thể chọn giá trị chỉ dựa trên một lượt đo đ
 4. **Còn dư địa cho tải thực tế** gồm cả đọc lẫn ghi đan xen, tốt hơn `11`, trong khi vẫn tránh được chi phí chuyển ngữ cảnh của `20 – 30`.
 5. **Dễ mở rộng theo chiều ngang:** chạy được tới 6 instance trong giới hạn `max_connections = 100`.
 
-**Thay đổi mã nguồn** (`src/infrastructure/prisma/prisma.service.ts`):
+**Thay đổi mã nguồn** — chỉ một file, `src/infrastructure/prisma/prisma.service.ts`, trong constructor của `PrismaService`:
 
 ```ts
 // Trước
@@ -208,6 +213,12 @@ const adapter = new PrismaPg({
 
 ---
 
+Cách dùng: không đặt gì thì pool là 15. Muốn đổi thì đặt biến môi trường, ví dụ `DB_POOL_MAX=20`.
+
+Điểm cần biết: `DB_POOL_MAX` đọc thẳng từ `process.env`, chưa được khai báo trong `src/common/config/env.schema.ts` nên chưa được kiểm tra giá trị (đặt `DB_POOL_MAX=abc` sẽ thành `NaN`). Đây là việc nên làm tiếp.
+
+---
+
 ## 8. Phạm vi áp dụng và hướng mở rộng
 
 - **Phạm vi tối ưu hiện tại:** Cấu hình `DB_POOL_MAX = 15` đã tối ưu trọn vẹn cho kiến trúc 1 instance NestJS + 1 PostgreSQL trên hạ tầng ~4 vCPU (vượt điểm nghẽn kết nối ở tải trung bình và giữ p95 thấp nhất ở tải cao).
@@ -219,6 +230,8 @@ const adapter = new PrismaPg({
 ---
 
 ## Phụ lục — Cách tái lập kết quả
+
+> Notebook `sa-bankaccount-scaling-benchmark` dưới đây nằm trên tài khoản Kaggle của Wind-ltt06 và **chưa được đưa vào repo**, nên người khác chưa chạy lại được. Cần bổ sung vào `docs-improvement/notebooks/`.
 
 1. Mở notebook Kaggle `sa-bankaccount-scaling-benchmark`, bật **Internet: On**.
 2. Chạy các cell Setup (cài Node.js 24 + PostgreSQL, clone repo, `npm ci`, `prisma migrate deploy`, `npm run build`).

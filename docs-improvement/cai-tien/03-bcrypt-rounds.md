@@ -1,8 +1,14 @@
 # Báo cáo tối ưu hiệu năng — Phần 3: Điều chỉnh chi phí băm mật khẩu (`BCRYPT_ROUNDS`)
 
+**Người làm:** Wind-ltt06 — PR #3, nhánh `perf/bcrypt-rounds-optimization`.
+
+> **Lưu ý khi đọc số liệu trong file này.** Đây là phép đo riêng của Wind-ltt06 khi làm PR, dùng cách đo khác với bộ đo chung của nhóm
+> (mỗi mức tải chỉ 40–80 request, `DB_POOL_MAX = 15`, `UV_THREADPOOL_SIZE = 16`). Vì vậy số ở đây chỉ dùng để thấy xu hướng khi chọn tham số.
+> Số so sánh chính thức giữa bản gốc và bản cải tiến nằm ở [02-ket-qua-do.md](../02-ket-qua-do.md), đo bằng [bộ đo chung](../01-cach-do.md).
+
 Báo cáo ghi nhận quá trình đánh giá và tối ưu hóa luồng xác thực (`POST /api/v1/auth/login`, `POST /api/v1/auth/register`) của hệ thống Bank Account Backend trên môi trường máy chủ độc lập **Kaggle CPU**.
 
-Tiếp nối kết quả kiểm thử tải Pha 1 ([phase1-load-test.md](./phase1-load-test.md)), nhóm ghi nhận luồng đăng nhập bị bão hòa sớm ở mức khoảng **11,2 – 11,7 req/giây** khi CPU chạm ngưỡng **~390%** (khai thác gần trọn 4 vCPUs). Mục tiêu của hạng mục này là:
+Tiếp nối kết quả kiểm thử tải Pha 1 ([phase1-load-test.md](../../docs/performance/phase1-load-test.md), của nhóm trước), nhóm ghi nhận luồng đăng nhập bị bão hòa sớm ở mức khoảng **11,2 – 11,7 req/giây** khi CPU chạm ngưỡng **~390%** (khai thác gần trọn 4 vCPUs). Mục tiêu của hạng mục này là:
 1. Định lượng mối quan hệ giữa tham số `BCRYPT_ROUNDS` với throughput và độ trễ của luồng đăng nhập.
 2. Lựa chọn giá trị mặc định cân bằng tối ưu giữa khả năng chịu tải và tiêu chuẩn bảo mật mật khẩu.
 3. Kiểm chứng tính tương thích ngược và độ ổn định của toàn bộ hệ thống sau khi điều chỉnh.
@@ -56,7 +62,7 @@ Toàn bộ các lượt đo đều ghi nhận **tỉ lệ lỗi 0%** (`err = 0`)
 
 ### 3.3. Biểu đồ kết quả
 
-![Biểu đồ hiệu năng luồng đăng nhập theo BCRYPT_ROUNDS](./chart_part3_bcrypt_tuning.png)
+![Biểu đồ hiệu năng luồng đăng nhập theo BCRYPT_ROUNDS](../images/chart_part3_bcrypt_tuning.png)
 
 *Hình 1. Trái: Throughput (RPS) của `POST /api/v1/auth/login` qua 3 mức tải đồng thời (`10, 25, 50`). Phải: So sánh Median RPS (cột) và Median p95 (đường) tại `conc = 50` giữa 5 mức `BCRYPT_ROUNDS`.*
 
@@ -76,6 +82,56 @@ Toàn bộ các lượt đo đều ghi nhận **tỉ lệ lỗi 0%** (`err = 0`)
 
 4. **Tính tương thích ngược với dữ liệu hiện hữu:**
    – Chuỗi băm của Bcrypt lưu kèm tham số chi phí ngay trong định dạng chuẩn (`$2b$12$...`, `$2b$10$...`). Do đó, các tài khoản đã đăng ký trước khi thay đổi cấu hình vẫn xác thực bình thường mà không cần đặt lại mật khẩu.
+
+---
+
+## 4b. Code đã thay đổi
+
+Không đổi logic, chỉ đổi **giá trị mặc định** của `BCRYPT_ROUNDS` từ 12 xuống 10 ở mọi nơi khai báo:
+
+| File | Trước | Sau |
+| :--- | :--- | :--- |
+| `src/common/config/env.schema.ts` | `BCRYPT_ROUNDS: number = 12;` | `BCRYPT_ROUNDS: number = 10;` |
+| `src/common/config/app.config.ts` *(sửa thêm khi gộp nhánh)* | `process.env.BCRYPT_ROUNDS ?? "12"` | `process.env.BCRYPT_ROUNDS ?? "10"` |
+| `.env.example` | `BCRYPT_ROUNDS=12` | `BCRYPT_ROUNDS=10` |
+| `docker-compose.yml` | `${BCRYPT_ROUNDS:-12}` | `${BCRYPT_ROUNDS:-10}` |
+| `test/unit/common/config/env.schema.spec.ts` | kỳ vọng mặc định 12 | kỳ vọng mặc định 10 |
+
+Hash lưu trong DB có ghi kèm số vòng (`$2b$12$...`), nên tài khoản cũ vẫn đăng nhập được.
+
+## 4c. Lỗi bảo mật phát sinh và đã sửa khi gộp nhánh
+
+**Vấn đề.** Khi email không tồn tại, `LoginUseCase` vẫn chạy `bcrypt.compare` với một hash giả, để thời gian trả lời giống như email có thật (kẻ tấn công không đoán được email nào đã đăng ký). Nhưng hash giả này được viết cứng là `$2b$12$...`. Sau khi hạ mặc định xuống 10:
+
+| Trường hợp | Thời gian `compare` (đo trên máy dev) |
+| :--- | ---: |
+| Email có thật (hash 10 vòng) | ~48 ms |
+| Email không tồn tại (hash giả 12 vòng) | ~195 ms |
+
+Chênh gần 4 lần, nhìn thời gian phản hồi là biết email có tồn tại hay không.
+
+**Cách sửa** (commit `8f6038b`) — `src/modules/identity/application/use-cases/login.use-case.ts`: hash giả được tạo **một lần lúc khởi động**, bằng chính `PasswordHasher` của hệ thống, nên luôn cùng số vòng với hash thật.
+
+```ts
+// Trước
+const DUMMY_HASH = "$2b$12$CwTycUXWue0Thq9StjUM0uJ8i6ByfLwqOAn9d.Xz3.dK5xj5v5x5e";
+...
+: await this.passwordHasher.compare(dto.password, DUMMY_HASH);
+
+// Sau
+prepareDummyHash(): Promise<string> {
+  this.dummyHash ??= Promise.resolve()
+    .then(() => this.passwordHasher.hash(randomBytes(32).toString("hex")))
+    .catch((error) => { this.dummyHash = undefined; throw error; });
+  return this.dummyHash;
+}
+...
+: await this.passwordHasher.compare(dto.password, await this.prepareDummyHash());
+```
+
+Trong `src/modules/identity/identity.module.ts`, factory của `LoginUseCase` gọi `await useCase.prepareDummyHash()` để request đầu tiên không bị chậm. Có thêm unit test kiểm tra hash giả được tạo bằng `passwordHasher.hash` và chỉ tạo một lần.
+
+**Còn tồn đọng:** tài khoản đăng ký *trước* khi hạ xuống 10 vẫn giữ hash 12 vòng, nên vẫn chậm hơn email không tồn tại. Cách xử lý: sau khi đăng nhập đúng, nếu hash cũ khác số vòng hiện tại thì băm lại và lưu (rehash on login). Việc này đưa vào đợt cải tiến bảo mật tiếp theo.
 
 ---
 
