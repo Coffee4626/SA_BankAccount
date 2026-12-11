@@ -27,6 +27,7 @@ Mượn nguyên Phase 1 (`test/performance/protocol.json`). Nhóm chỉ thêm wo
 | Phần mềm | Node.js 24.22.0, PostgreSQL 15, k6 1.3.0 | Phase 1 |
 | Ứng dụng | `NODE_ENV=production`, `UV_THREADPOOL_SIZE=4` | Phase 1 |
 | `BCRYPT_ROUNDS`, `DB_POOL_MAX`, bulkhead | Không đặt → mỗi bản dùng mặc định của nó (gốc: 12, 10, không có; cải tiến: 10, 15, 2) | Đo đúng thứ chạy thật |
+| `AUTH_RATE_LIMIT_PER_MINUTE` (đợt 2) | `0` (tắt) | k6 thay nhiều người bằng 1 IP; bật thì gần như mọi login bị `429`, không đo được năng lực xử lý. Tác dụng của giới hạn kiểm bằng e2e |
 | Dữ liệu | 1 user, 20 tài khoản × 1 tỷ VND, tạo lại mỗi lượt | Phase 1 |
 | Một lượt | 10 s làm nóng + 60 s đo, nghỉ 2 s | Phase 1 |
 | Lặp | 3 lần, lần chẵn đảo thứ tự | Phase 1 |
@@ -35,7 +36,18 @@ Mượn nguyên Phase 1 (`test/performance/protocol.json`). Nhóm chỉ thêm wo
 
 Cấu hình đầy đủ: [`protocol-improvement.json`](../test/performance/protocol-improvement.json).
 
-## 3. Ba phần đo
+## 3. Phiên bản được đo
+
+| Nhãn | Commit | Nội dung |
+| :--- | :--- | :--- |
+| `baseline` | `c347c92` | Bản gốc |
+| `improved` | `426620d` | Đợt 1: gộp PR #1–#5, #7 + sửa lỗi gộp |
+| `improved-v2` | `e8c0e9a` | Đợt 2: thêm bảo mật, idempotency nạp/rút |
+| `improved-no-bulkhead` | `e8c0e9a` | Đợt 2, tắt bulkhead — chỉ đo login, để tách tác dụng của bulkhead |
+
+Cả 4 chạy trong **cùng một session Kaggle**; mỗi lần lặp đổi thứ tự. Mỗi phiên bản dùng migration của chính nó.
+
+## 4. Ba phần đo
 
 ### A + C — từng chức năng
 
@@ -66,13 +78,13 @@ Kịch bản của PR #5 ([`kaggle-all-services.js`](../test/performance/kaggle-
 | open_account, close_account | 1 mỗi loại |
 
 Mục đích: xem các chức năng giành CPU của nhau. Thêm so với PR #5: đo CPU API.
-Bản cải tiến chạy 3 cấu hình bulkhead: `2 / không hàng đợi` (mặc định), `tắt`, `2 / hàng đợi 4`.
+Đợt 1 và đợt 2 chạy 3 cấu hình bulkhead: `2 / không hàng đợi` (mặc định), `tắt`, `2 / hàng đợi 4`.
 
 ### Rút vượt số dư
 
 Như Phase 1: tài khoản 100.000 VND, 20 request cùng rút 10.000. Phải đúng 10 thành công, 10 `INSUFFICIENT_FUNDS`, số dư 0.
 
-## 4. Mốc so sánh
+## 5. Mốc so sánh
 
 | Mốc | Là gì | Dùng để |
 | :--- | :--- | :--- |
@@ -97,7 +109,7 @@ Số Phase 1 (trung vị 3 lần):
 
 (ms cho p50/p95/p99.)
 
-## 5. Các lần đo riêng trước đây
+## 6. Các lần đo riêng trước đây
 
 Không so trực tiếp được với Phase 1:
 
@@ -106,6 +118,6 @@ Không so trực tiếp được với Phase 1:
 | Wind-ltt06 (PR #1–#4) | 40 user × 10 triệu VND; 100–400 request mỗi mức, vài giây; không nghỉ; `UV_THREADPOOL_SIZE=16`; notebook chưa có trong repo |
 | Coffee4626 (PR #5) | Đúng setting, nhưng code còn bcrypt 12 và chưa đo CPU |
 
-## 6. Chạy lại
+## 7. Chạy lại
 
 [`notebooks/README.md`](notebooks/README.md).
