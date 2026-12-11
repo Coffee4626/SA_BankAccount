@@ -71,10 +71,15 @@ export interface MoneyMovementTransactionContext {
     lockForUpdate(accountId: string): Promise<AccountSnapshot | null>;
     findByAccountNumber(accountNumber: string): Promise<AccountSnapshot | null>;
     updateBalance(accountId: string, newBalance: string): Promise<void>;
+    lockPairForUpdate?(
+      firstId: string,
+      secondId: string,
+    ): Promise<[AccountSnapshot | null, AccountSnapshot | null]>;
   };
 
   transactions: {
     create(input: CreateTransactionEntryInput): Promise<TransactionEntryRecord>;
+    createMany?(inputs: CreateTransactionEntryInput[]): Promise<void>;
   };
 
   transfers: {

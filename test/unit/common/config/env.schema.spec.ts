@@ -7,7 +7,7 @@ describe('validateEnv', () => {
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
     JWT_ACCESS_SECRET: 'super-secret-key-123',
     JWT_ACCESS_TTL: '60m',
-    BCRYPT_ROUNDS: '12',
+    BCRYPT_ROUNDS: '10',
   };
 
   it('pass với config hợp lệ', () => {
@@ -105,11 +105,11 @@ describe('validateEnv', () => {
   });
 
   describe('BCRYPT_ROUNDS', () => {
-    it('có giá trị mặc định 12', () => {
+    it('có giá trị mặc định 10', () => {
       const config = { ...validConfig };
       delete (config as any).BCRYPT_ROUNDS;
       const result = validateEnv(config);
-      expect(result.BCRYPT_ROUNDS).toBe(12);
+      expect(result.BCRYPT_ROUNDS).toBe(10);
     });
 
     it('chấp nhận BCRYPT_ROUNDS từ 4-15', () => {

@@ -23,7 +23,7 @@ interface RawAccountLockRow {
 
 @Injectable()
 export class PrismaUnitOfWork implements UnitOfWorkPort {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   async execute<T>(
     work: (ctx: MoneyMovementTransactionContext) => Promise<T>,
@@ -53,6 +53,27 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
             `,
           );
           return rows[0] ?? null;
+        },
+
+        lockPairForUpdate: async (
+          firstId: string,
+          secondId: string,
+        ): Promise<[AccountSnapshot | null, AccountSnapshot | null]> => {
+          const rows = await tx.$queryRaw<RawAccountLockRow[]>(
+            Prisma.sql`
+              SELECT
+                id,
+                user_id AS "userId",
+                current_balance::text AS "currentBalance",
+                status
+              FROM bank_accounts
+              WHERE id IN (${firstId}, ${secondId})
+              ORDER BY id ASC
+              FOR UPDATE
+            `,
+          );
+          const byId = new Map(rows.map((r) => [r.id, r]));
+          return [byId.get(firstId) ?? null, byId.get(secondId) ?? null];
         },
 
         findByAccountNumber: async (
@@ -86,6 +107,7 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
             where: { id: accountId },
             data: { currentBalance: newBalance },
           });
+
         },
       },
 
@@ -106,7 +128,24 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
           });
           return record as unknown as TransactionEntryRecord;
         },
+
+        createMany: async (
+          inputs: CreateTransactionEntryInput[],
+        ): Promise<void> => {
+          await tx.financialTransaction.createMany({
+            data: inputs.map((input) => ({
+              accountId: input.accountId,
+              transferId: input.transferId ?? null,
+              transactionType: input.transactionType,
+              referenceType: input.referenceType,
+              amount: input.amount,
+              balanceAfter: input.balanceAfter,
+              description: input.description ?? null,
+            })),
+          });
+        },
       },
+
 
       transfers: {
         findBySourceAndIdempotencyKey: async (

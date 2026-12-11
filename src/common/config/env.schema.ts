@@ -50,7 +50,7 @@ class EnvironmentVariables {
   @IsInt()
   @Min(4)
   @Max(15)
-  BCRYPT_ROUNDS: number = 12;
+  BCRYPT_ROUNDS: number = 10;
 }
 
 export function validateEnv(
