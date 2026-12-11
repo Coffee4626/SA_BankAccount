@@ -23,15 +23,17 @@ OUT.mkdir(parents=True, exist_ok=True)
 # và một kiểu điểm, để không phụ thuộc màu sắc.
 STYLE = {
     "baseline": {"color": "#257de0", "marker": "o", "label": "Bản gốc (c347c92)"},
-    "improved": {"color": "#f47230", "marker": "s", "label": "Bản cải tiến"},
-    "improved-no-bulkhead": {"color": "#00b894", "marker": "^", "label": "Bản cải tiến, tắt bulkhead"},
+    "improved": {"color": "#f47230", "marker": "s", "label": "Đợt 1 (gộp PR)"},
+    "improved-v2": {"color": "#ee7fac", "marker": "D", "label": "Đợt 2 (bảo mật + idempotency)"},
+    "improved-no-bulkhead": {"color": "#00b894", "marker": "^", "label": "Đợt 2, tắt bulkhead"},
     "phase1": {"color": "#8a8a8a", "marker": "x", "label": "Phase 1 (nhóm trước đo)"},
 }
 CONFIG_STYLE = {
     ("baseline", "default"): ("#257de0", "Bản gốc"),
-    ("improved", "bh2-q0"): ("#f47230", "Cải tiến, bulkhead 2 (mặc định)"),
-    ("improved", "bh0-q0"): ("#00b894", "Cải tiến, tắt bulkhead"),
-    ("improved", "bh2-q4"): ("#f2a600", "Cải tiến, bulkhead 2 + hàng đợi 4"),
+    ("improved", "bh2-q0"): ("#f47230", "Đợt 1, bulkhead 2 (mặc định)"),
+    ("improved-v2", "bh2-q0"): ("#ee7fac", "Đợt 2, bulkhead 2 (mặc định)"),
+    ("improved-v2", "bh0-q0"): ("#00b894", "Đợt 2, tắt bulkhead"),
+    ("improved-v2", "bh2-q4"): ("#f2a600", "Đợt 2, bulkhead 2 + hàng đợi 4"),
 }
 TEXT, GRID = "#191919", "#e6e6e6"
 WORKLOAD_TITLE = {
@@ -143,8 +145,8 @@ if all_path.exists():
                width=width * 0.92, color=color, label=label)
     ax.set_xticks(range(len(ops)), ops, rotation=20)
     ax.set_ylabel("Request thành công / giây")
-    ax.legend(frameon=False, ncol=len(configs), loc="upper center", bbox_to_anchor=(0.5, 1.15))
-    ax.set_title("Toàn hệ thống cùng lúc (72 VU): request thành công mỗi giây theo chức năng", pad=34, fontsize=12, color=TEXT)
+    ax.legend(frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.22))
+    ax.set_title("Toàn hệ thống cùng lúc (72 VU): request thành công mỗi giây theo chức năng", pad=48, fontsize=12, color=TEXT)
     fig.tight_layout()
     fig.savefig(OUT / "ket-qua-toan-he-thong.png", dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(fig)
