@@ -7,6 +7,11 @@
 | **File thay đổi** | `unit-of-work.port.ts`, `prisma-unit-of-work.ts`, `transfer-money.use-case.ts` |
 | **Nhánh** | `perf/transfer-sql-optimization` |
 | **Môi trường đo** | Kaggle Notebook (~4 vCPU), Node.js 24, PostgreSQL 15 |
+| **Người làm** | Wind-ltt06 — PR #2 |
+
+> **Lưu ý khi đọc số liệu trong file này.** Đây là phép đo riêng của Wind-ltt06 khi làm PR, dùng cách đo khác với bộ đo chung của nhóm
+> (40 user × 10 triệu VND, mỗi mức tải chỉ chạy vài trăm request, `UV_THREADPOOL_SIZE = 16`). Vì vậy số ở đây chỉ dùng để thấy xu hướng khi chọn tham số.
+> Số so sánh chính thức giữa bản gốc và bản cải tiến nằm ở [02-ket-qua-do.md](../02-ket-qua-do.md), đo bằng [bộ đo chung](../01-cach-do.md).
 
 ---
 
@@ -52,6 +57,67 @@ flowchart LR
 - **Vẫn nằm trong một transaction:** nếu có lỗi ở bất kỳ bước nào, toàn bộ giao dịch sẽ được hoàn tác.
 - **Vẫn chống deadlock:** `ORDER BY id` bắt PostgreSQL khóa 2 tài khoản theo **cùng một thứ tự** (id nhỏ trước, id lớn sau). Vì vậy, khi A chuyển cho B và B chuyển cho A cùng lúc, hai giao dịch không thể giữ khóa của nhau rồi chờ nhau mãi.
 
+### 1.4. Code đã thay đổi
+
+**a) Thêm 2 hàm vào "cổng" Unit of Work** — `src/modules/money-movement/application/ports/unit-of-work.port.ts`:
+
+```ts
+accounts: {
+  lockForUpdate(accountId: string): Promise<AccountSnapshot | null>;
+  // MỚI: khoá 2 tài khoản trong 1 câu lệnh, theo thứ tự id tăng dần
+  lockPairForUpdate(firstId: string, secondId: string):
+    Promise<[AccountSnapshot | null, AccountSnapshot | null]>;
+  ...
+};
+transactions: {
+  create(input: CreateTransactionEntryInput): Promise<TransactionEntryRecord>;
+  // MỚI: ghi nhiều dòng sổ cái trong 1 câu INSERT
+  createMany(inputs: CreateTransactionEntryInput[]): Promise<void>;
+};
+```
+
+**b) Cài đặt bằng PostgreSQL** — `src/modules/money-movement/infrastructure/persistence/prisma-unit-of-work.ts`:
+
+```ts
+lockPairForUpdate: async (firstId, secondId) => {
+  const rows = await tx.$queryRaw<RawAccountLockRow[]>(Prisma.sql`
+    SELECT id, user_id AS "userId", current_balance::text AS "currentBalance", status
+    FROM bank_accounts
+    WHERE id IN (${firstId}, ${secondId})
+    ORDER BY id ASC
+    FOR UPDATE
+  `);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return [byId.get(firstId) ?? null, byId.get(secondId) ?? null];
+},
+
+createMany: async (inputs) => {
+  await tx.financialTransaction.createMany({ data: inputs.map(/* ... */) });
+},
+```
+
+**c) Dùng trong use case chuyển tiền** — `src/modules/money-movement/application/use-cases/transfer-money.use-case.ts`:
+
+```ts
+// Trước: 2 câu SELECT ... FOR UPDATE nối tiếp
+const firstAccount = await ctx.accounts.lockForUpdate(firstId);
+const secondAccount = await ctx.accounts.lockForUpdate(secondId);
+
+// Sau: 1 câu
+const [firstAccount, secondAccount] = await ctx.accounts.lockPairForUpdate(firstId, secondId);
+```
+
+```ts
+// Trước: 2 câu INSERT nối tiếp
+await ctx.transactions.create({ /* dòng DEBIT của tài khoản nguồn */ });
+await ctx.transactions.create({ /* dòng CREDIT của tài khoản đích */ });
+
+// Sau: 1 câu INSERT gộp 2 dòng
+await ctx.transactions.createMany(entries);
+```
+
+**Sửa thêm khi gộp nhánh:** bản PR ban đầu khai báo 2 hàm mới là *tuỳ chọn* (`lockPairForUpdate?`, `createMany?`) kèm nhánh dự phòng chạy kiểu cũ, để bộ test giả (`FakeUnitOfWork`) không phải sửa. Hệ quả là unit test luôn chạy nhánh cũ, không kiểm tra code mới. Khi gộp, nhóm đã đổi 2 hàm thành **bắt buộc**, bỏ nhánh dự phòng và cài 2 hàm vào `test/helpers/fakes/fake-unit-of-work.ts` (commit `bc57894`).
+
 ---
 
 ## 2. Các phương án đã thử
@@ -92,7 +158,7 @@ Cả 3 phương án được đo trên **cùng cấu hình** (`DB_POOL_MAX = 15`
 
 ### 4.2. Biểu đồ
 
-![So sánh 3 phương án tối ưu chuyển tiền](./chart_part2_transfer_tuning.png)
+![So sánh 3 phương án tối ưu chuyển tiền](../images/chart_part2_transfer_tuning.png)
 
 *Hình 1. **Bên trái:** số giao dịch Hot Account xử lý được mỗi giây ở từng mức người dùng; đường xanh lá (PA 3) nằm cao nhất ở mức 50 và 100. **Bên phải:** cột thể hiện RPS (cao = tốt), đường cam thể hiện p95 (thấp = tốt) tại mức 100 người. Từ PA 1 sang PA 3, cột tăng dần còn đường cam đi xuống.*
 
@@ -135,7 +201,7 @@ Chênh lệch chỉ 1,2 RPS (86,0 so với 84,8), nhỏ hơn mức dao động g
 
 1. **Nhanh nhất ở kịch bản khó nhất (Hot Account):** +10,5% RPS, −9,4% độ trễ p95 ở 100 người dùng.
 2. **Không đánh đổi an toàn dữ liệu:** vẫn đảm bảo "thành công cả hoặc hủy cả", vẫn chống deadlock, và **0 lỗi** trong toàn bộ các lần đo.
-3. **Thay đổi nhỏ, không phá vỡ kiến trúc:** chỉ thêm 2 hàm mới; code cũ và toàn bộ unit test vẫn chạy bình thường.
+3. **Thay đổi nhỏ, không phá vỡ kiến trúc:** chỉ thêm 2 hàm mới vào cổng Unit of Work; toàn bộ unit test vẫn chạy (sau khi gộp nhánh: 178/178 unit, 46/46 integration, 8/8 e2e).
    - `npm run build`: thành công.
    - `npm test`: **172/172 test đạt**.
    - `npm run test:swagger`: đạt.

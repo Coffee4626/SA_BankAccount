@@ -1,5 +1,8 @@
 # Báo cáo Tối ưu Hiệu năng và Đánh giá Toàn bộ Hệ thống SA_BankAccount
 
+> **Tài liệu tham khảo, giữ nguyên để lưu lại quá trình.** Báo cáo của Wind-ltt06 (PR #4), đo theo cách riêng: 40 user × 10 triệu VND, mỗi mức tải chỉ chạy vài trăm request trong vài giây, và **cấu hình "After" bật thêm `UV_THREADPOOL_SIZE = 16`** mà code không có. Biến này làm thay đổi số liệu ngoài 3 cải tiến được nêu, nên không dùng các con số ở đây làm kết luận.
+> Kết quả so sánh chính thức: [../02-ket-qua-do.md](../02-ket-qua-do.md). Cách đo chung: [../01-cach-do.md](../01-cach-do.md).
+
 Báo cáo trình bày độc lập và chi tiết quá trình phân tích các điểm nghẽn ban đầu, 3 nhóm giải pháp tối ưu đã triển khai trên mã nguồn **SA_BankAccount** (NestJS, Prisma, PostgreSQL), và kết quả đo kiểm thử so sánh **Trước — Sau** trên toàn bộ 6 luồng nghiệp vụ (bao gồm lưu lượng hỗn hợp **Mixed Traffic**) trên môi trường máy chủ độc lập **Kaggle CPU**.
 
 ---
@@ -66,7 +69,7 @@ Toàn bộ 48 lượt đo (6 kịch bản × 4 mức tải × 2 cấu hình) đ�
 
 ### 4.2. Biểu đồ so sánh toàn hệ thống tại `conc = 100`
 
-![Biểu đồ so sánh toàn bộ hệ thống Trước và Sau tối ưu](./chart_full_system_compare.png)
+![Biểu đồ so sánh toàn bộ hệ thống Trước và Sau tối ưu](../images/chart_full_system_compare.png)
 
 *Hình 1. Trái: So sánh Throughput (RPS) giữa bản gốc và bản tối ưu trên cả 6 luồng nghiệp vụ. Phải: So sánh độ trễ p95 (ms) — riêng `POST /auth/login` giảm 77,7% và `Mixed Traffic` giảm gần một nửa (−49,7%).*
 
