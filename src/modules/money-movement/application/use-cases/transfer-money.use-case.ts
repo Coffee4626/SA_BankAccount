@@ -45,13 +45,10 @@ export class TransferMoneyUseCase {
           ? [command.sourceAccountId, destSnapshot.id]
           : [destSnapshot.id, command.sourceAccountId];
 
-
-      const [firstAccount, secondAccount] = ctx.accounts.lockPairForUpdate
-        ? await ctx.accounts.lockPairForUpdate(firstId, secondId)
-        : [
-          await ctx.accounts.lockForUpdate(firstId),
-          await ctx.accounts.lockForUpdate(secondId),
-        ];
+      const [firstAccount, secondAccount] = await ctx.accounts.lockPairForUpdate(
+        firstId,
+        secondId,
+      );
       const sourceAccount = firstId === command.sourceAccountId ? firstAccount : secondAccount;
       const destAccount = firstId === command.sourceAccountId ? secondAccount : firstAccount;
 
@@ -107,7 +104,6 @@ export class TransferMoneyUseCase {
       await ctx.accounts.updateBalance(sourceAccount.id, newSourceBalance);
       await ctx.accounts.updateBalance(destAccount.id, newDestBalance);
 
-
       const transferRecord = await ctx.transfers.create({
         sourceAccountId: sourceAccount.id,
         destinationAccountId: destAccount.id,
@@ -116,7 +112,6 @@ export class TransferMoneyUseCase {
         idempotencyKey: command.idempotencyKey,
         description: command.description ?? null,
       });
-
 
       const entries = [
         {
@@ -139,12 +134,7 @@ export class TransferMoneyUseCase {
         },
       ];
 
-      if (ctx.transactions.createMany) {
-        await ctx.transactions.createMany(entries);
-      } else {
-        await ctx.transactions.create(entries[0]);
-        await ctx.transactions.create(entries[1]);
-      }
+      await ctx.transactions.createMany(entries);
       return { transfer: transferRecord, isReplay: false };
     });
   }

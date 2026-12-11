@@ -71,7 +71,11 @@ export interface MoneyMovementTransactionContext {
     lockForUpdate(accountId: string): Promise<AccountSnapshot | null>;
     findByAccountNumber(accountNumber: string): Promise<AccountSnapshot | null>;
     updateBalance(accountId: string, newBalance: string): Promise<void>;
-    lockPairForUpdate?(
+    /**
+     * Khoa 2 tai khoan trong 1 cau lenh, theo thu tu id tang dan (chong deadlock).
+     * Tra ve theo dung thu tu tham so; phan tu null neu khong tim thay.
+     */
+    lockPairForUpdate(
       firstId: string,
       secondId: string,
     ): Promise<[AccountSnapshot | null, AccountSnapshot | null]>;
@@ -79,7 +83,8 @@ export interface MoneyMovementTransactionContext {
 
   transactions: {
     create(input: CreateTransactionEntryInput): Promise<TransactionEntryRecord>;
-    createMany?(inputs: CreateTransactionEntryInput[]): Promise<void>;
+    /** Ghi nhieu dong so cai trong 1 cau lenh INSERT. */
+    createMany(inputs: CreateTransactionEntryInput[]): Promise<void>;
   };
 
   transfers: {
