@@ -22,11 +22,15 @@ import { JwtTokenService } from "./infrastructure/security/jwt-token.service";
     },
     {
       provide: LoginUseCase,
-      useFactory: (
+      useFactory: async (
         repository: UserRepositoryPort,
         hasher: PasswordHasherPort,
         tokens: TokenServicePort,
-      ) => new LoginUseCase(repository, hasher, tokens),
+      ) => {
+        const useCase = new LoginUseCase(repository, hasher, tokens);
+        await useCase.prepareDummyHash();
+        return useCase;
+      },
       inject: [USER_REPOSITORY, PASSWORD_HASHER, TOKEN_SERVICE],
     },
     { provide: USER_REPOSITORY, useClass: PrismaUserRepository },
