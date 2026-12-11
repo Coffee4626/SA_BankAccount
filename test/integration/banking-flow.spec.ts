@@ -71,7 +71,12 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
     await prisma.$connect();
 
     const userRepository = new PrismaUserRepository(prisma);
-    const passwordHasher = new BcryptPasswordHasher({ bcryptRounds: 4 } as any);
+    const passwordHasher = new BcryptPasswordHasher({
+      bcryptRounds: 4,
+      bcryptMaxConcurrent: 0, // tat bulkhead trong test
+      bcryptMaxQueue: 0,
+      bcryptQueueTimeoutMs: 500,
+    } as any);
     jwtTokenService = new JwtTokenService({
       accessSecret: 'full-flow-integration-test-secret-min-32-chars!',
       accessTtl: '15m',
