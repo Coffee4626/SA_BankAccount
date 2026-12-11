@@ -197,7 +197,7 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
     // -------------------------------------------------------------------------
     // 4. UC-05: Alice nạp thêm 400k tiền mặt vào tài khoản
     // -------------------------------------------------------------------------
-    const depositTx = await depositUseCase.execute({
+    const { transaction: depositTx } = await depositUseCase.execute({
       accountId: aliceAccount.id,
       userId: aliceUser.id,
       amount: '400000',
@@ -210,7 +210,7 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
     // -------------------------------------------------------------------------
     // 5. UC-06: Alice rút 100k tiền mặt
     // -------------------------------------------------------------------------
-    const withdrawTx = await withdrawUseCase.execute({
+    const { transaction: withdrawTx } = await withdrawUseCase.execute({
       accountId: aliceAccount.id,
       userId: aliceUser.id,
       amount: '100000',
@@ -265,7 +265,7 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
     // -------------------------------------------------------------------------
     // 9. UC-06: Alice rút nốt 150k về 0đ
     // -------------------------------------------------------------------------
-    const finalWithdraw = await withdrawUseCase.execute({
+    const { transaction: finalWithdraw } = await withdrawUseCase.execute({
       accountId: aliceAccount.id,
       userId: aliceUser.id,
       amount: '150000',

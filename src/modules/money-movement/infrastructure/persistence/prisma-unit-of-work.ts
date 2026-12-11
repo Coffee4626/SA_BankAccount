@@ -36,6 +36,7 @@ function toTransactionEntryRecord(record: {
   balanceAfter: DecimalLike;
   status: string;
   description: string | null;
+  idempotencyKey?: string | null;
   createdAt: Date;
 }): TransactionEntryRecord {
   return {
@@ -162,9 +163,20 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
               amount: input.amount,
               balanceAfter: input.balanceAfter,
               description: input.description ?? null,
+              idempotencyKey: input.idempotencyKey ?? null,
             },
           });
           return toTransactionEntryRecord(record);
+        },
+
+        findByAccountAndIdempotencyKey: async (
+          accountId: string,
+          idempotencyKey: string,
+        ): Promise<TransactionEntryRecord | null> => {
+          const record = await tx.financialTransaction.findUnique({
+            where: { uq_transaction_idempotency: { accountId, idempotencyKey } },
+          });
+          return record ? toTransactionEntryRecord(record) : null;
         },
 
         createMany: async (

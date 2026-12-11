@@ -1,17 +1,17 @@
-import { Inject, Injectable } from "@nestjs/common";
 import { ConfigType } from "@nestjs/config";
 import securityConfig from "@src/common/config/security.config";
 import { FixedWindowCounter } from "@src/common/security/rate-limit";
 import { LoginAttemptsPort } from "../../application/ports/login-attempts.port";
 import { TooManyLoginAttemptsError } from "../../domain/errors/identity.errors";
 
-/** Đếm lần đăng nhập sai theo email, trong bộ nhớ (mỗi instance đếm riêng). */
-@Injectable()
+/**
+ * Đếm lần đăng nhập sai theo email, trong bộ nhớ (mỗi instance đếm riêng).
+ * Tạo bằng factory trong IdentityModule (tham số `now` chỉ để test điều khiển thời gian).
+ */
 export class InMemoryLoginAttempts implements LoginAttemptsPort {
   private readonly failures: FixedWindowCounter;
 
   constructor(
-    @Inject(securityConfig.KEY)
     private readonly config: Pick<ConfigType<typeof securityConfig>, "loginMaxFailures" | "loginLockSeconds">,
     now: () => number = Date.now,
   ) {

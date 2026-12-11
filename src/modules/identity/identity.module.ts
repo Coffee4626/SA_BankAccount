@@ -1,5 +1,7 @@
 // src/modules/identity/identity.module.ts
 import { Module } from "@nestjs/common";
+import { ConfigType } from "@nestjs/config";
+import securityConfig from "@src/common/config/security.config";
 import { TOKEN_SERVICE, type TokenServicePort } from "@src/common/security/ports";
 import { AuthController } from "./presentation/http/auth.controller";
 import { RegisterUserUseCase } from "./application/use-cases/register-user.use-case";
@@ -39,7 +41,11 @@ import { JwtTokenService } from "./infrastructure/security/jwt-token.service";
     },
     { provide: USER_REPOSITORY, useClass: PrismaUserRepository },
     { provide: PASSWORD_HASHER, useClass: BcryptPasswordHasher },
-    { provide: LOGIN_ATTEMPTS, useClass: InMemoryLoginAttempts },
+    {
+      provide: LOGIN_ATTEMPTS,
+      useFactory: (config: ConfigType<typeof securityConfig>) => new InMemoryLoginAttempts(config),
+      inject: [securityConfig.KEY],
+    },
     AuthRateLimitGuard,
     JwtTokenService,
     { provide: TOKEN_SERVICE, useExisting: JwtTokenService },

@@ -25,6 +25,7 @@ export interface CreateTransactionEntryInput {
   amount: string;
   balanceAfter: string;
   description?: string | null;
+  idempotencyKey?: string | null;
 }
 
 export interface TransactionEntryRecord {
@@ -37,7 +38,14 @@ export interface TransactionEntryRecord {
   balanceAfter: string;
   status: string;
   description: string | null;
+  idempotencyKey?: string | null;
   createdAt: Date;
+}
+
+/** Kết quả nạp/rút: isReplay = true khi trả lại giao dịch cũ cùng Idempotency-Key. */
+export interface CashTransactionResult {
+  transaction: TransactionEntryRecord;
+  isReplay: boolean;
 }
 
 export interface CreateTransferInput {
@@ -85,6 +93,10 @@ export interface MoneyMovementTransactionContext {
     create(input: CreateTransactionEntryInput): Promise<TransactionEntryRecord>;
     /** Ghi nhieu dong so cai trong 1 cau lenh INSERT. */
     createMany(inputs: CreateTransactionEntryInput[]): Promise<void>;
+    findByAccountAndIdempotencyKey(
+      accountId: string,
+      idempotencyKey: string,
+    ): Promise<TransactionEntryRecord | null>;
   };
 
   transfers: {

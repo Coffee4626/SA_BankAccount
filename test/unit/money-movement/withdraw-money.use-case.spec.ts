@@ -1,3 +1,4 @@
+import { IdempotencyKeyReusedError } from '@src/modules/money-movement/domain/errors';
 import { describe, beforeEach, it, expect } from '@jest/globals';
 import { FakeUnitOfWork } from '../../helpers/fakes/fake-unit-of-work';
 import { WithdrawMoneyUseCase } from '@src/modules/money-movement/application/use-cases/withdraw-money.use-case';
@@ -21,7 +22,7 @@ describe('WithdrawMoneyUseCase (Unit Tests)', () => {
   });
 
   it('rút tiền thành công: số dư giảm, ghi nhận giao dịch DEBIT CASH_WITHDRAWAL', async () => {
-    const result = await useCase.execute({
+    const { transaction: result } = await useCase.execute({
       accountId: 'ACC_1',
       userId: 'USER_1',
       amount: '40000',
@@ -38,7 +39,7 @@ describe('WithdrawMoneyUseCase (Unit Tests)', () => {
   });
 
   it('rút toàn bộ số dư về 0 thành công', async () => {
-    const result = await useCase.execute({
+    const { transaction: result } = await useCase.execute({
       accountId: 'ACC_1',
       userId: 'USER_1',
       amount: '100000',
@@ -99,5 +100,27 @@ describe('WithdrawMoneyUseCase (Unit Tests)', () => {
         amount: '0',
       }),
     ).rejects.toThrow('Amount must be greater than 0');
+  });
+
+  describe('Idempotency-Key', () => {
+    const base = { accountId: 'ACC_1', userId: 'USER_1', amount: '40000', idempotencyKey: 'cash-key-0000000001' };
+
+    it('gửi lại cùng key → không rút lần hai', async () => {
+      await useCase.execute(base);
+      const again = await useCase.execute(base);
+      expect(again.isReplay).toBe(true);
+      expect(fakeUnitOfWork.accountsDb.get('ACC_1')?.currentBalance).toBe('60000');
+      expect(fakeUnitOfWork.transactionsDb.size).toBe(1);
+    });
+
+    it('key đã dùng để nạp không được dùng lại để rút', async () => {
+      fakeUnitOfWork.transactionsDb.set('tx-old', {
+        id: 'tx-old', accountId: 'ACC_1', transferId: null, transactionType: 'CREDIT', referenceType: 'CASH_DEPOSIT',
+        amount: '40000', balanceAfter: '100000', status: 'SUCCESS', description: null,
+        idempotencyKey: 'cash-key-0000000001', createdAt: new Date(),
+      });
+      await expect(useCase.execute(base)).rejects.toThrow(IdempotencyKeyReusedError);
+      expect(fakeUnitOfWork.accountsDb.get('ACC_1')?.currentBalance).toBe('100000');
+    });
   });
 });

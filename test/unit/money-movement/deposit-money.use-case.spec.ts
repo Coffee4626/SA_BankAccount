@@ -1,3 +1,4 @@
+import { IdempotencyKeyReusedError } from '@src/modules/money-movement/domain/errors';
 import { describe, beforeEach, it, expect } from '@jest/globals';
 import { FakeUnitOfWork } from '../../helpers/fakes/fake-unit-of-work';
 import { DepositMoneyUseCase } from '@src/modules/money-movement/application/use-cases/deposit-money.use-case';
@@ -22,7 +23,7 @@ describe('DepositMoneyUseCase (Unit Tests)', () => {
   });
 
   it('nạp tiền thành công: số dư tăng, ghi nhận giao dịch CREDIT CASH_DEPOSIT', async () => {
-    const result = await useCase.execute({
+    const { transaction: result } = await useCase.execute({
       accountId: 'ACC_1',
       userId: 'USER_1',
       amount: '50000',
@@ -90,5 +91,40 @@ describe('DepositMoneyUseCase (Unit Tests)', () => {
         amount: '1',
       }),
     ).rejects.toThrow(ValidationError);
+  });
+
+  describe('Idempotency-Key', () => {
+    const base = { accountId: 'ACC_1', userId: 'USER_1', amount: '50000', description: 'Deposit test', idempotencyKey: 'cash-key-0000000001' };
+
+    it('gửi lại cùng key, cùng nội dung → trả giao dịch cũ, không nạp lần hai', async () => {
+      const first = await useCase.execute(base);
+      const second = await useCase.execute(base);
+      expect(first.isReplay).toBe(false);
+      expect(second).toEqual({ transaction: first.transaction, isReplay: true });
+      expect(fakeUnitOfWork.accountsDb.get('ACC_1')?.currentBalance).toBe('150000');
+      expect(fakeUnitOfWork.transactionsDb.size).toBe(1);
+    });
+
+    it.each([['amount', { amount: '1' }], ['description', { description: 'khác' }]])(
+      'cùng key nhưng khác %s → IdempotencyKeyReusedError, không đổi số dư', async (_f, change) => {
+        await useCase.execute(base);
+        await expect(useCase.execute({ ...base, ...change })).rejects.toThrow(IdempotencyKeyReusedError);
+        expect(fakeUnitOfWork.accountsDb.get('ACC_1')?.currentBalance).toBe('150000');
+        expect(fakeUnitOfWork.transactionsDb.size).toBe(1);
+      });
+
+    it('không gửi key → mỗi lần là một giao dịch mới (như trước)', async () => {
+      const { idempotencyKey, ...noKey } = base;
+      await useCase.execute(noKey);
+      await useCase.execute(noKey);
+      expect(fakeUnitOfWork.transactionsDb.size).toBe(2);
+    });
+
+    it('gửi lại sau khi tài khoản bị đóng vẫn nhận kết quả cũ; key mới thì bị từ chối', async () => {
+      await useCase.execute(base);
+      fakeUnitOfWork.accountsDb.get('ACC_1')!.status = 'CLOSED';
+      await expect(useCase.execute(base)).resolves.toMatchObject({ isReplay: true });
+      await expect(useCase.execute({ ...base, idempotencyKey: 'cash-key-0000000002' })).rejects.toThrow(AccountClosedError);
+    });
   });
 });
