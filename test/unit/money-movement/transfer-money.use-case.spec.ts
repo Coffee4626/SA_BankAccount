@@ -1,7 +1,7 @@
 import { describe, beforeEach, it, expect } from '@jest/globals';
 import { FakeUnitOfWork } from '../../helpers/fakes/fake-unit-of-work';
 import { TransferMoneyUseCase } from '@src/modules/money-movement/application/use-cases/transfer-money.use-case';
-import { InsufficientFundsError, AccountNotFoundError, AccountClosedError } from '@src/modules/money-movement/domain/errors';
+import { InsufficientFundsError, AccountNotFoundError, AccountClosedError, IdempotencyKeyReusedError } from '@src/modules/money-movement/domain/errors';
 
 describe('TransferMoneyUseCase (Unit Tests)', () => {
   let fakeUnitOfWork: FakeUnitOfWork;
@@ -104,6 +104,18 @@ describe('TransferMoneyUseCase (Unit Tests)', () => {
     });
     expect(fakeUnitOfWork.accountsDb.get('ACCOUNT_A')!.currentBalance).toBe('0');
     expect(fakeUnitOfWork.accountsDb.get('ACCOUNT_B')!.currentBalance).toBe('50000');
+    expect(fakeUnitOfWork.transfersDb.size).toBe(1);
+    expect(fakeUnitOfWork.transactionsDb.size).toBe(2);
+  });
+
+  it.each([
+    ['amount', { amount: '1' }],
+    ['description', { description: 'changed' }],
+  ])('rejects a reused key with a different %s without writing', async (_field, change) => {
+    await useCase.execute(request);
+
+    await expect(useCase.execute({ ...request, ...change })).rejects.toThrow(IdempotencyKeyReusedError);
+    expect(fakeUnitOfWork.accountsDb.get('ACCOUNT_A')!.currentBalance).toBe('0');
     expect(fakeUnitOfWork.transfersDb.size).toBe(1);
     expect(fakeUnitOfWork.transactionsDb.size).toBe(2);
   });

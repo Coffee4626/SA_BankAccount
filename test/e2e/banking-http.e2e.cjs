@@ -231,3 +231,39 @@ test('transfer header validation, insufficient funds and closed destination do n
   assert.equal((await http(`/accounts/${a.id}`, { token: alice.token })).data.currentBalance, '100');
   assert.equal((await http(`/accounts/${a.id}/transactions`, { token: alice.token })).pagination.total, 1);
 });
+
+test('an idempotency key reused with a different payload is rejected without moving money', async () => {
+  const source = await open(alice, '1000');
+  const destination = await open(bob);
+  const other = await open(bob);
+  const body = { sourceAccountId: source.id, destinationAccountNumber: destination.accountNumber, amount: '100', description: 'rent' };
+  const headers = { 'Idempotency-Key': randomUUID() };
+  const send = (payload, expected) => http('/transfers', { method: 'POST', token: alice.token, body: payload, headers, ...expected });
+  const original = await send(body, { status: 201 });
+
+  const conflict = { status: 409, code: 'IDEMPOTENCY_KEY_REUSED' };
+  await send({ ...body, amount: '900' }, conflict);
+  await send({ ...body, destinationAccountNumber: other.accountNumber }, conflict);
+  await send({ ...body, description: 'something else' }, conflict);
+  await send({ ...body, description: undefined }, conflict);
+
+  const replay = await send(body, { status: 200 });
+  assert.equal(replay.data.id, original.data.id);
+
+  const balance = async (user, account) => (await http(`/accounts/${account.id}`, { token: user.token })).data.currentBalance;
+  assert.equal(await balance(alice, source), '900');
+  assert.equal(await balance(bob, destination), '100');
+  assert.equal(await balance(bob, other), '0');
+});
+
+test('concurrent transfers sharing a key but not a payload: one succeeds, one conflicts', async () => {
+  const source = await open(alice, '1000');
+  const destination = await open(bob);
+  const key = randomUUID();
+  const statuses = await Promise.all(['100', '200'].map(async (amount) => (await fetch(`${base}/transfers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}`, 'Idempotency-Key': key },
+    body: JSON.stringify({ sourceAccountId: source.id, destinationAccountNumber: destination.accountNumber, amount }),
+  })).status));
+  assert.deepEqual(statuses.sort(), [201, 409]);
+});

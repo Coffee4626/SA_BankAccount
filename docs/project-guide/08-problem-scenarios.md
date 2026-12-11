@@ -31,7 +31,8 @@ Tài liệu phân tích chi tiết 9 tình huống biên và xung đột đồng
 – **Giải pháp của hệ thống:**  
   – Bắt buộc client phải sinh một chuỗi ngẫu nhiên `Idempotency-Key` dài từ 16 đến 128 ký tự đính kèm trong header HTTP.  
   – Bảng `transfers` được đặt ràng buộc duy nhất trên cặp tài khoản nguồn và idempotency key.  
-  – Khi nhận request, `TransferMoneyUseCase` kiểm tra xem đã tồn tại bản ghi với key này trên tài khoản nguồn hay chưa. Nếu đã tồn tại, hệ thống trả về ngay kết quả giao dịch trước đó kèm mã HTTP 200 OK mà không thực hiện lại logic trừ tiền.  
+  – Khi nhận request, `TransferMoneyUseCase` kiểm tra xem đã tồn tại bản ghi với key này trên tài khoản nguồn hay chưa. Nếu đã tồn tại và tài khoản đích, số tiền, mô tả đều trùng khớp, hệ thống trả về kết quả giao dịch trước đó kèm mã HTTP 200 OK mà không thực hiện lại logic trừ tiền.  
+  – Nếu cùng key nhưng nội dung khác, hệ thống trả `409 IDEMPOTENCY_KEY_REUSED`, để client không hiểu nhầm giao dịch cũ là giao dịch mới đã thành công.  
 – **Kết quả thực tế:** Lần gọi đầu trả về 201 Created, lần gọi sau trả về 200 OK. Tiền chỉ bị trừ đúng một lần duy nhất.  
 – **Vị trí mã nguồn:** [TransfersController](../../src/modules/money-movement/presentation/http/transfers.controller.ts), [TransferMoneyUseCase](../../src/modules/money-movement/application/use-cases/transfer-money.use-case.ts).  
 
