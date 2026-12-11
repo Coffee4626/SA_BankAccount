@@ -90,4 +90,4 @@ prepareDummyHash(): Promise<string> {
 
 `identity.module.ts` gọi `await useCase.prepareDummyHash()` khi tạo `LoginUseCase`. Thêm 1 unit test.
 
-**Còn tồn đọng:** tài khoản đăng ký trước khi đổi vẫn hash 12 vòng → vẫn chậm hơn email không tồn tại. Cần băm lại sau khi đăng nhập đúng (rehash on login).
+**Tiếp theo (đã làm ở đợt 2):** tài khoản đăng ký trước khi đổi vẫn hash 12 vòng → vẫn chậm hơn email không tồn tại. Đã thêm băm lại sau khi đăng nhập đúng — [07](07-chong-do-mat-khau.md#3-băm-lại-hash-bcrypt-cũ).

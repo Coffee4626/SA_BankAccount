@@ -93,5 +93,5 @@ Hàng đợi khi bật: 4 chỗ, chờ tối đa 500 ms. p95 tính trên request
 
 - **Mặc định từ chối nhiều.** Giới hạn 2, không hàng đợi → người thứ 3 đăng nhập cùng lúc nhận `503`. Thử trên máy dev: 5 VU đăng nhập liên tục → ~40% bị `503`.
 - **Mặc định khác khuyến nghị.** Báo cáo khuyên "2 + hàng đợi", code để `BCRYPT_MAX_QUEUE=0`. Chốt lại sau khi có số đo mới.
-- `503` chưa có header `Retry-After`.
+- ~~`503` chưa có `Retry-After`~~ → đợt 2 trả `Retry-After: 1` ([09](09-header-va-body.md)).
 - Giới hạn theo từng tiến trình: 3 instance → tổng 3 × N.

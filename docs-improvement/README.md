@@ -13,46 +13,55 @@ Cải tiến trên hệ thống Phase 1 của nhóm trước (`HUY-TD16/SA_BankA
 | 5 | Chặn dùng lại `Idempotency-Key` cho lệnh khác | Nghiệp vụ | vnzoloboy09, PR #7 | So nội dung lệnh cũ, khác thì `409` | [05](cai-tien/05-idempotency-key.md) |
 | 6 | Sửa lỗi khi gộp nhánh | Bảo mật, chất lượng | Gộp nhánh | Hash giả trong login, kiểu `Decimal`, test | [06](cai-tien/06-sua-loi-khi-gop-nhanh.md) |
 
+**Đợt 2** — làm theo [thứ tự ưu tiên](03-thu-tu-uu-tien.md):
+
+| # | Cải tiến | Loại | Code thay đổi | Chi tiết |
+| :---: | :--- | :--- | :--- | :--- |
+| 7 | Chống dò mật khẩu: giới hạn theo IP, khoá email sau 5 lần sai, băm lại hash cũ, cố định JWT HS256 | Bảo mật | `AuthRateLimitGuard`, `LoginAttemptsPort`, `needsRehash` | [07](cai-tien/07-chong-do-mat-khau.md) |
+| 8 | `Idempotency-Key` cho nạp/rút | Nghiệp vụ | Cột `idempotency_key` + unique index, `findCashReplay` | [08](cai-tien/08-idempotency-nap-rut.md) |
+| 9 | Header bảo mật, body tối đa 16 KB, trả 413 thay vì 500, `Retry-After`, kiểm tra `DB_POOL_MAX` | Bảo mật, cấu hình | `helmet`, filter lỗi, `env.schema.ts` | [09](cai-tien/09-header-va-body.md) |
+
 PR #4 (Wind-ltt06) là báo cáo đo của #1–#3, đo theo setting riêng → [tham-khao/](tham-khao/bao-cao-scale-PR4.md).
 
 ## 2. Kết quả
 
-Bản gốc và bản cải tiến đo trong cùng một session Kaggle, setting Phase 1. Chi tiết: [02-ket-qua-do.md](02-ket-qua-do.md).
+Bản gốc, đợt 1 và đợt 2 đo trong cùng một session Kaggle, setting Phase 1. Chi tiết: [02-ket-qua-do.md](02-ket-qua-do.md).
 
 <!-- KET-QUA-TOM-TAT -->
 
-| Bộ test | Gốc `c347c92` | Cải tiến |
-| :--- | :---: | :---: |
-| Unit | 172/172 | 178/178 |
-| Integration | 45/46 | 46/46 |
-| E2E HTTP | 6/6 | 8/8 |
-| Swagger | đạt | đạt |
+| Bộ test | Gốc `c347c92` | Đợt 1 | Đợt 2 |
+| :--- | :---: | :---: | :---: |
+| Unit | 172/172 | 178/178 | 202/202 |
+| Integration | 45/46 | 46/46 | 47/47 |
+| E2E HTTP | 6/6 | 8/8 | 11/11 |
+| Swagger | đạt | đạt | đạt |
 
 ## 3. Cách đo
 
 [01-cach-do.md](01-cach-do.md): chỉ số, setting, ba phần đo, mốc so sánh.
 
-## 4. Còn tồn đọng
+## 4. Thứ tự ưu tiên
+
+[03-thu-tu-uu-tien.md](03-thu-tu-uu-tien.md): 12 cải tiến xếp hạng; hạng 1–7 đã làm ở đợt 2.
+
+## 5. Còn tồn đọng
 
 | Mảng | Việc |
 | :--- | :--- |
-| Bảo mật | Chưa rate limit login/register |
-| Bảo mật | Chưa có `helmet`, CORS, giới hạn body |
-| Bảo mật | `jwt.verify` chưa cố định thuật toán; chưa có refresh/thu hồi token |
-| Bảo mật | Tài khoản cũ còn hash 12 vòng, chậm hơn email không tồn tại → cần băm lại khi đăng nhập |
-| Nghiệp vụ | Nạp/rút chưa có `Idempotency-Key` |
-| Chịu tải | Bulkhead: chưa chốt mặc định hàng đợi; `503` thiếu `Retry-After`; giới hạn theo từng tiến trình |
-| Tốc độ | Lịch sử giao dịch dùng `OFFSET` + `COUNT(*)` |
-| Cấu hình | `DB_POOL_MAX` chưa được kiểm tra trong `env.schema.ts` |
+| Chịu tải | Chốt mặc định bulkhead sau khi có số đo |
+| Tốc độ | Lịch sử giao dịch dùng `OFFSET` + `COUNT(*)` (đổi API) |
+| Bảo mật | Refresh token / thu hồi token; audit log |
+| Chịu tải | Rate limit và bulkhead dùng chung khi chạy nhiều instance (Redis) |
 | Đo lường | Notebook của Wind-ltt06 chưa có trong repo |
 
-## 5. Thư mục
+## 6. Thư mục
 
 ```
 docs-improvement/
 ├── README.md
 ├── 01-cach-do.md        chỉ số, setting, baseline
 ├── 02-ket-qua-do.md     kết quả và biểu đồ
+├── 03-thu-tu-uu-tien.md xếp hạng cải tiến tiếp theo
 ├── cai-tien/            mỗi cải tiến một trang
 ├── tham-khao/           báo cáo cũ, setting riêng
 ├── notebooks/           notebook Kaggle

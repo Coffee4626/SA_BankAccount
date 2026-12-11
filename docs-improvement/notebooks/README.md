@@ -11,11 +11,11 @@
 
 1. Tạo notebook Kaggle từ file này. **Accelerator: None**, **Internet: On**.
 2. Ô "Khai báo":
-   - `TARGETS`: phiên bản cần đo. Thay `IMPROVED_COMMIT` bằng SHA đầy đủ của bản cải tiến.
-   - `TOOLS_COMMIT`: commit chứa script k6 mới (thường là bản cải tiến). Bản gốc chưa có script này.
+   - `TARGETS`: phiên bản cần đo. Thay `IMPROVED_COMMIT` (đợt 1) và `V2_COMMIT` (đợt 2) bằng SHA đầy đủ.
+   - `TOOLS_COMMIT`: commit chứa script k6 mới (mặc định là đợt 2). Bản gốc chưa có script này.
    - Code lấy từ `REPO_URL`. Có Kaggle dataset chứa `<sha>.tar` (`git archive --format=tar -o <sha>.tar <sha>`) thì dùng file đó — tiện cho commit chưa push.
 3. Chạy `MODE = 'smoke'` (~15 phút) để kiểm tra.
-4. Đổi `MODE = 'full'`, chạy lại (~4–5 giờ).
+4. Đổi `MODE = 'full'`, chạy lại (~6–7 giờ với 4 phiên bản).
 5. Kết quả: `/kaggle/working/improvement-full-<thời gian>.zip`
 
 | File | Nội dung |

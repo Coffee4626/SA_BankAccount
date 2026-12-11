@@ -62,4 +62,4 @@ Không đo tốc độ: chỉ thêm một phép so sánh khi gặp key cũ.
 
 - Chặt hơn: gửi lại với mô tả khác giờ nhận `409`. Chủ ý — yêu cầu khác phải dùng key mới.
 - Người nhận là số tài khoản không tồn tại → vẫn `404` trước bước kiểm tra key.
-- Nạp/rút chưa có `Idempotency-Key` → gửi lại là nạp/rút hai lần.
+- Nạp/rút chưa có `Idempotency-Key` → đã làm ở đợt 2 ([08](08-idempotency-nap-rut.md)).

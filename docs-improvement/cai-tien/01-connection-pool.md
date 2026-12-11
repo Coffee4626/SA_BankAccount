@@ -89,6 +89,6 @@ Dò kỹ vùng 11–17 (`transfer`, concurrency 100, 2 lượt độc lập × 3
 
 ## Còn thiếu
 
-- `DB_POOL_MAX` chưa khai báo trong `env.schema.ts` → không được kiểm tra (`DB_POOL_MAX=abc` thành `NaN`).
+- ~~`DB_POOL_MAX` chưa được kiểm tra~~ → đã thêm vào `env.schema.ts` ở đợt 2 ([09](09-header-va-body.md)).
 - Notebook `sa-bankaccount-scaling-benchmark` nằm trên tài khoản Kaggle của Wind-ltt06, chưa có trong repo.
 - Quá 6 instance: cần PgBouncer.
