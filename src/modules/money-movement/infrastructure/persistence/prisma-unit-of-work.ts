@@ -21,6 +21,44 @@ interface RawAccountLockRow {
   status: "ACTIVE" | "CLOSED";
 }
 
+// Prisma tra cot DECIMAL ve dang Prisma.Decimal. Port khai bao tien la string,
+// nen doi sang string ngay tai adapter (truoc day dung "as unknown as" nen
+// runtime van la Decimal, lam so sanh "=== '500000'" o tang tren bi sai).
+type DecimalLike = { toString(): string };
+
+function toTransactionEntryRecord(record: {
+  id: string;
+  accountId: string;
+  transferId: string | null;
+  transactionType: TransactionEntryRecord['transactionType'];
+  referenceType: TransactionEntryRecord['referenceType'];
+  amount: DecimalLike;
+  balanceAfter: DecimalLike;
+  status: string;
+  description: string | null;
+  createdAt: Date;
+}): TransactionEntryRecord {
+  return {
+    ...record,
+    amount: record.amount.toString(),
+    balanceAfter: record.balanceAfter.toString(),
+  };
+}
+
+function toTransferRecord(record: {
+  id: string;
+  sourceAccountId: string;
+  destinationAccountId: string;
+  initiatedByUserId: string;
+  amount: DecimalLike;
+  description: string | null;
+  idempotencyKey: string;
+  status: string;
+  createdAt: Date;
+}): TransferRecord {
+  return { ...record, amount: record.amount.toString() };
+}
+
 @Injectable()
 export class PrismaUnitOfWork implements UnitOfWorkPort {
   constructor(private readonly prisma: PrismaService) { }
@@ -126,7 +164,7 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
               description: input.description ?? null,
             },
           });
-          return record as unknown as TransactionEntryRecord;
+          return toTransactionEntryRecord(record);
         },
 
         createMany: async (
@@ -146,7 +184,6 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
         },
       },
 
-
       transfers: {
         findBySourceAndIdempotencyKey: async (
           sourceAccountId: string,
@@ -160,7 +197,7 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
               },
             },
           });
-          return record ? (record as unknown as TransferRecord) : null;
+          return record ? toTransferRecord(record) : null;
         },
 
         create: async (input: CreateTransferInput): Promise<TransferRecord> => {
@@ -174,7 +211,7 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
               idempotencyKey: input.idempotencyKey,
             },
           });
-          return record as unknown as TransferRecord;
+          return toTransferRecord(record);
         },
       },
     };

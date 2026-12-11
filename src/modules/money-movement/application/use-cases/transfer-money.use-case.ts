@@ -65,10 +65,9 @@ export class TransferMoneyUseCase {
       if (existingTransfer) {
         // A replay must be the same request. Otherwise the caller would read
         // an earlier transfer as success for money that never moved.
-        // `amount` is a Prisma Decimal at runtime, hence String().
         const isSameRequest =
           existingTransfer.destinationAccountId === destSnapshot.id &&
-          String(existingTransfer.amount) === command.amount &&
+          existingTransfer.amount === command.amount &&
           (existingTransfer.description ?? null) === (command.description ?? null);
         if (!isSameRequest) {
           throw new IdempotencyKeyReusedError();
