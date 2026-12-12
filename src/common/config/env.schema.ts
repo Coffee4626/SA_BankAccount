@@ -4,10 +4,12 @@ import {
   IsInt,
   IsNotEmpty,
   IsString,
+  Matches,
   Max,
   Min,
   validateSync,
 } from "class-validator";
+import { DURATION_PATTERN } from "./duration";
 
 /**
  * env.schema.ts - validate TOÀN BỘ biến môi trường bắt buộc lúc app khởi động
@@ -41,16 +43,62 @@ class EnvironmentVariables {
   @IsNotEmpty()
   JWT_ACCESS_SECRET!: string;
 
-  // "hạn dùng ngắn-vừa (ví dụ 60 phút — không cần refresh rotation ở Pha 1)" - BR-AUTH #5 bản rút gọn.
+  // Access token ngắn hạn; hết hạn thì client dùng refresh token để lấy token mới.
+  // Số giây hoặc số + s/m/h/d ("15m", "2h").
   @IsString()
-  @IsNotEmpty()
-  JWT_ACCESS_TTL = "60m";
+  @Matches(DURATION_PATTERN)
+  JWT_ACCESS_TTL = "15m";
+
+  // Refresh token hết hạn sau N ngày không dùng (mỗi lần đổi token thì tính lại).
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  JWT_REFRESH_TTL_DAYS: number = 7;
 
   @Type(() => Number)
   @IsInt()
   @Min(4)
   @Max(15)
-  BCRYPT_ROUNDS: number = 12;
+  BCRYPT_ROUNDS: number = 10;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  BCRYPT_MAX_CONCURRENT: number = 2;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  BCRYPT_MAX_QUEUE: number = 4;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  BCRYPT_QUEUE_TIMEOUT_MS: number = 500;
+
+  // Số kết nối PostgreSQL mỗi instance. Nhiều instance: tổng phải <= max_connections - 3.
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(97)
+  DB_POOL_MAX: number = 15;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  AUTH_RATE_LIMIT_PER_MINUTE: number = 60;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  LOGIN_MAX_FAILURES: number = 5;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  LOGIN_LOCK_SECONDS: number = 900;
 }
 
 export function validateEnv(

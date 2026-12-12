@@ -16,7 +16,8 @@ const Global      = noopDecorator;
 const Catch       = noopDecorator;
 const SetMetadata = (_key, _val) => noopDecorator();
 const Inject      = noopParamDecorator;
-const createParamDecorator = (_fn) => noopDecorator();
+// Như Nest thật: trả về factory, gọi @X() mới ra decorator.
+const createParamDecorator = (_fn) => noopDecorator;
 
 const Controller  = (_path) => noopDecorator();
 const Post        = (_path) => noopDecorator();

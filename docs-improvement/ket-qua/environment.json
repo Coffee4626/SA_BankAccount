@@ -1,0 +1,53 @@
+{
+  "targets": [
+    {
+      "label": "baseline",
+      "commit": "c347c921d77ba533cfacd8e180feccef720be013",
+      "env": {},
+      "only": null
+    },
+    {
+      "label": "improved",
+      "commit": "426620dbd0822383f3ce3d1a43cb55265405cbd3",
+      "env": {},
+      "only": null
+    },
+    {
+      "label": "improved-v2",
+      "commit": "e8c0e9a360c5d24fb31995e001778f5508f6030e",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0"
+      },
+      "only": null
+    },
+    {
+      "label": "improved-no-bulkhead",
+      "commit": "e8c0e9a360c5d24fb31995e001778f5508f6030e",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0",
+        "BCRYPT_MAX_CONCURRENT": "0"
+      },
+      "only": [
+        "login"
+      ]
+    }
+  ],
+  "tools_commit": "e8c0e9a360c5d24fb31995e001778f5508f6030e",
+  "sources": {
+    "c347c921d77ba533cfacd8e180feccef720be013": "https://github.com/Coffee4626/SA_BankAccount.git",
+    "426620dbd0822383f3ce3d1a43cb55265405cbd3": "dataset:/tmp/bank-src-tars/426620dbd0822383f3ce3d1a43cb55265405cbd3.tar.gz",
+    "e8c0e9a360c5d24fb31995e001778f5508f6030e": "dataset:/tmp/bank-src-tars/e8c0e9a360c5d24fb31995e001778f5508f6030e.tar.gz"
+  },
+  "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           46 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  4\nOn-line CPU(s) list:                     0-3\nVendor ID:                               GenuineIntel\nModel name:                              Intel(R) Xeon(R) CPU @ 2.20GHz\nCPU family:                              6\nModel:                                   79\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1\nStepping:                                0\nBogoMIPS:                                4399.99\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch pti ssbd ibrs ibpb stibp fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm rdseed adx smap xsaveopt arat md_clear arch_capabilities\nHypervisor vendor:                       KVM\nVirtualization type:                     full\nL1d cache:                               64 KiB (2 instances)\nL1i cache:                               64 KiB (2 instances)\nL2 cache:                                512 KiB (2 instances)\nL3 cache:                                55 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-3\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Mitigation; Aligned branch/return thunks\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Mitigation; PTE Inversion\nVulnerability Mds:                       Mitigation; Clear CPU buffers; SMT Host state unknown\nVulnerability Meltdown:                  Mitigation; PTI\nVulnerability Mmio stale data:           Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Mitigation; IBRS\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; IBRS; IBPB conditional; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI SW loop, KVM SW loop\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Mitigation; Clear CPU buffers; SMT Host state unknown\nVulnerability Vmscape:                   Not affected",
+  "memory": "total        used        free      shared  buff/cache   available\nMem:     33658159104  1421336576 20895895552    14266368 11832471552 32236822528\nSwap:              0           0           0",
+  "node": "v24.22.0",
+  "k6": "k6 v1.3.0 (commit/5870e99ae8, go1.25.1, linux/amd64)",
+  "postgres": "PostgreSQL 15.20 (Ubuntu 15.20-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "psutil": "5.9.5",
+  "uv_threadpool_size": "4",
+  "topology": "API, PostgreSQL and k6 on the same Kaggle CPU session",
+  "postgres_settings": "fsync=on\nmax_connections=100\nshared_buffers=16384\nsynchronous_commit=on\nwork_mem=4096",
+  "cpu.max": "400000 100000",
+  "cpuset.cpus.effective": "0-3",
+  "memory.max": "32212254720"
+}

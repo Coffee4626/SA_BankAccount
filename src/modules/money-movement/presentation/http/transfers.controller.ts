@@ -13,6 +13,8 @@ import { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags, ApiHeader } from '@nestjs/swagger';
 import { CurrentUser } from '../../../../common/security/decorators';
 import { AccessTokenPayload } from '../../../../common/security/ports';
+import { RequestMetadata } from '../../../../common/http/decorators';
+import type { RequestMeta } from '../../../../common/audit';
 import { TransferMoneyDto } from './dto/transfer-money.dto';
 import { TransferMoneyUseCase } from '../../application/use-cases/transfer-money.use-case';
 
@@ -35,16 +37,17 @@ export class TransfersController {
     schema: { type: 'string', minLength: 16, maxLength: 128, example: 'transfer-20261020-001' },
   })
   @ApiResponse(successResponse(201, 'Transfer successfully created', transferResponseSchema))
-  @ApiResponse(successResponse(200, 'Replay of existing transfer with identical Idempotency-Key', transferResponseSchema))
+  @ApiResponse(successResponse(200, 'Replay of existing transfer with identical Idempotency-Key and payload', transferResponseSchema))
   @ApiResponse(errorResponse(400, 'VALIDATION_ERROR, SAME_ACCOUNT_TRANSFER hoặc HTTP_ERROR khi thiếu Idempotency-Key'))
   @ApiResponse(errorResponse(404, 'ACCOUNT_NOT_FOUND: Source or destination account not found'))
-  @ApiResponse(errorResponse(409, 'INSUFFICIENT_FUNDS hoặc ACCOUNT_NOT_ACTIVE'))
+  @ApiResponse(errorResponse(409, 'INSUFFICIENT_FUNDS, ACCOUNT_NOT_ACTIVE hoặc IDEMPOTENCY_KEY_REUSED'))
   @Post()
   async transfer(
     @Body() dto: TransferMoneyDto,
     @CurrentUser() user: AccessTokenPayload,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) res: Response,
+    @RequestMetadata() meta: RequestMeta,
   ) {
     if (!idempotencyKey || idempotencyKey.trim().length < 16 || idempotencyKey.trim().length > 128) {
       throw new BadRequestException('Idempotency-Key header must be between 16 and 128 characters');
@@ -57,6 +60,7 @@ export class TransfersController {
       description: dto.description,
       initiatedByUserId: user.sub,
       idempotencyKey: idempotencyKey.trim(),
+      meta,
     });
 
     if (result.isReplay) {

@@ -58,7 +58,7 @@ async function register(name) {
   const login = await http('/auth/login', { method: 'POST', body: { email, password } });
   assert.equal(login.data.user.id, registered.data.id);
   assert.equal(login.data.user.passwordHash, undefined);
-  return { ...registered.data, token: login.data.accessToken, registration: body };
+  return { ...registered.data, token: login.data.accessToken, refreshToken: login.data.refreshToken, registration: body };
 }
 
 async function open(user, balance = '0') {
@@ -90,7 +90,9 @@ before(async () => {
   base = `http://127.0.0.1:${port}/api/v1`;
   server = spawn(process.execPath, ['dist/main.js'], {
     cwd: root, env: { ...process.env, DATABASE_URL: connectionString, NODE_ENV: 'test', PORT: String(port),
-      JWT_ACCESS_SECRET: secret, JWT_ACCESS_TTL: '15m', BCRYPT_ROUNDS: '4' },
+      JWT_ACCESS_SECRET: secret, JWT_ACCESS_TTL: '15m', BCRYPT_ROUNDS: '4',
+      // Giới hạn theo IP để cao: các test khác cũng gọi /auth từ 127.0.0.1.
+      AUTH_RATE_LIMIT_PER_MINUTE: '1000', LOGIN_MAX_FAILURES: '3', LOGIN_LOCK_SECONDS: '600' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let spawnError;
@@ -230,4 +232,142 @@ test('transfer header validation, insufficient funds and closed destination do n
   await http('/transfers', { method: 'POST', token: alice.token, body: { ...body, amount: '1' }, headers: { 'Idempotency-Key': randomUUID() }, status: 404, code: 'ACCOUNT_NOT_FOUND' });
   assert.equal((await http(`/accounts/${a.id}`, { token: alice.token })).data.currentBalance, '100');
   assert.equal((await http(`/accounts/${a.id}/transactions`, { token: alice.token })).pagination.total, 1);
+});
+
+test('an idempotency key reused with a different payload is rejected without moving money', async () => {
+  const source = await open(alice, '1000');
+  const destination = await open(bob);
+  const other = await open(bob);
+  const body = { sourceAccountId: source.id, destinationAccountNumber: destination.accountNumber, amount: '100', description: 'rent' };
+  const headers = { 'Idempotency-Key': randomUUID() };
+  const send = (payload, expected) => http('/transfers', { method: 'POST', token: alice.token, body: payload, headers, ...expected });
+  const original = await send(body, { status: 201 });
+
+  const conflict = { status: 409, code: 'IDEMPOTENCY_KEY_REUSED' };
+  await send({ ...body, amount: '900' }, conflict);
+  await send({ ...body, destinationAccountNumber: other.accountNumber }, conflict);
+  await send({ ...body, description: 'something else' }, conflict);
+  await send({ ...body, description: undefined }, conflict);
+
+  const replay = await send(body, { status: 200 });
+  assert.equal(replay.data.id, original.data.id);
+
+  const balance = async (user, account) => (await http(`/accounts/${account.id}`, { token: user.token })).data.currentBalance;
+  assert.equal(await balance(alice, source), '900');
+  assert.equal(await balance(bob, destination), '100');
+  assert.equal(await balance(bob, other), '0');
+});
+
+test('concurrent transfers sharing a key but not a payload: one succeeds, one conflicts', async () => {
+  const source = await open(alice, '1000');
+  const destination = await open(bob);
+  const key = randomUUID();
+  const statuses = await Promise.all(['100', '200'].map(async (amount) => (await fetch(`${base}/transfers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}`, 'Idempotency-Key': key },
+    body: JSON.stringify({ sourceAccountId: source.id, destinationAccountNumber: destination.accountNumber, amount }),
+  })).status));
+  assert.deepEqual(statuses.sort(), [201, 409]);
+});
+
+test('cash deposit/withdraw: same Idempotency-Key replays, different payload conflicts, bad key rejected', async () => {
+  const a = await open(alice, '100000');
+  const key = `cash-${randomUUID()}`;
+  const body = { type: 'DEBIT', amount: '30000' };
+  const first = await http(`/accounts/${a.id}/transactions`, { method: 'POST', token: alice.token, body, headers: { 'Idempotency-Key': key }, status: 201 });
+  const replay = await http(`/accounts/${a.id}/transactions`, { method: 'POST', token: alice.token, body, headers: { 'Idempotency-Key': key }, status: 200 });
+  assert.deepEqual(replay.data, first.data);
+  await http(`/accounts/${a.id}/transactions`, { method: 'POST', token: alice.token, body: { type: 'DEBIT', amount: '1' },
+    headers: { 'Idempotency-Key': key }, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+  await http(`/accounts/${a.id}/transactions`, { method: 'POST', token: alice.token, body, headers: { 'Idempotency-Key': 'short' }, status: 400 });
+  assert.equal((await http(`/accounts/${a.id}`, { token: alice.token })).data.currentBalance, '70000');
+});
+
+test('login lockout after repeated failures returns 429 with Retry-After, and applies to unknown emails', async () => {
+  // User riêng: alice/bob đã nhập sai ở test khác, bộ đếm của họ không còn bằng 0.
+  const carol = await register('carol');
+  for (const email of [carol.registration.email, `${runId}-ghost@example.test`]) {
+    for (let i = 0; i < 3; i++) {
+      await http('/auth/login', { method: 'POST', body: { email, password: 'WrongPassword!' }, status: 401, code: 'INVALID_CREDENTIALS' });
+    }
+    const response = await fetch(`${base}/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(response.status, 429);
+    assert.equal((await response.json()).error.code, 'TOO_MANY_LOGIN_ATTEMPTS');
+    assert.ok(Number(response.headers.get('retry-after')) > 0);
+  }
+});
+
+test('security headers are set and oversized JSON bodies are rejected', async () => {
+  const response = await fetch(`${base}/accounts`, { headers: { Authorization: `Bearer ${bob.token}` } });
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-powered-by'), null);
+  assert.ok(response.headers.get('strict-transport-security'));
+  const big = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'x@example.test', password: 'a'.repeat(20_000) }),
+  });
+  assert.equal(big.status, 413);
+  assert.equal((await big.json()).error.code, 'PAYLOAD_TOO_LARGE');
+  const malformed = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"email":',
+  });
+  assert.equal(malformed.status, 400);
+});
+
+test('refresh token rotates once; logout revokes access and refresh tokens of that session only', async () => {
+  const dave = await register('dave');
+  assert.equal(typeof dave.refreshToken, 'string');
+  const phone = (await http('/auth/login', { method: 'POST', body: { email: dave.registration.email, password } })).data;
+
+  const rotated = (await http('/auth/refresh', { method: 'POST', body: { refreshToken: dave.refreshToken } })).data;
+  assert.notEqual(rotated.refreshToken, dave.refreshToken);
+  await http('/accounts', { token: rotated.accessToken });
+
+  const out = await http('/auth/logout', { method: 'POST', token: rotated.accessToken });
+  assert.deepEqual(out.data, { revokedSessions: 1 });
+  // Access token cũ và mới của phiên này đều bị chặn ngay, refresh token cũng chết.
+  await http('/accounts', { token: dave.token, status: 401, code: 'UNAUTHORIZED' });
+  await http('/accounts', { token: rotated.accessToken, status: 401, code: 'UNAUTHORIZED' });
+  await http('/auth/refresh', { method: 'POST', body: { refreshToken: rotated.refreshToken }, status: 401, code: 'INVALID_REFRESH_TOKEN' });
+  // Phiên trên thiết bị khác vẫn dùng được.
+  await http('/accounts', { token: phone.accessToken });
+
+  await http('/auth/logout-all', { method: 'POST', token: phone.accessToken });
+  await http('/accounts', { token: phone.accessToken, status: 401, code: 'UNAUTHORIZED' });
+});
+
+test('reusing a spent refresh token revokes the whole session', async () => {
+  const erin = await register('erin');
+  const next = (await http('/auth/refresh', { method: 'POST', body: { refreshToken: erin.refreshToken } })).data;
+  await http('/auth/refresh', { method: 'POST', body: { refreshToken: erin.refreshToken }, status: 401, code: 'INVALID_REFRESH_TOKEN' });
+  await http('/accounts', { token: next.accessToken, status: 401, code: 'UNAUTHORIZED' });
+  await http('/auth/refresh', { method: 'POST', body: { refreshToken: next.refreshToken }, status: 401, code: 'INVALID_REFRESH_TOKEN' });
+  const { rows } = await db.query('SELECT revoke_reason FROM auth_sessions WHERE user_id = $1', [erin.id]);
+  assert.deepEqual(rows.map(r => r.revoke_reason), ['REUSE_DETECTED']);
+});
+
+test('money requests leave an audit row with outcome, IP, User-Agent and request id', async () => {
+  const account = await open(alice, '1000');
+  const ok = await http(`/accounts/${account.id}/transactions`, {
+    method: 'POST', token: alice.token, status: 201, headers: { 'User-Agent': 'e2e-audit' },
+    body: { type: 'DEBIT', amount: '400' },
+  });
+  const rejected = await http(`/accounts/${account.id}/transactions`, {
+    method: 'POST', token: alice.token, status: 409, code: 'INSUFFICIENT_FUNDS',
+    body: { type: 'DEBIT', amount: '999999' },
+  });
+  const { rows } = await db.query(
+    'SELECT outcome, error_code, reference_id, ip, user_agent, request_id FROM audit_logs WHERE account_id = $1 ORDER BY id',
+    [account.id],
+  );
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(r => [r.outcome, r.error_code]), [['SUCCEEDED', null], ['REJECTED', 'INSUFFICIENT_FUNDS']]);
+  assert.equal(rows[0].reference_id, ok.data.id);
+  assert.equal(rows[0].user_agent, 'e2e-audit');
+  assert.equal(rows[0].request_id, ok.meta.requestId);
+  assert.equal(rows[1].request_id, rejected.meta.requestId);
+  assert.match(rows[0].ip, /127\.0\.0\.1/);
 });

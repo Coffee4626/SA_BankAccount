@@ -10,6 +10,8 @@ import {
   TransferRecord,
   UnitOfWorkPort,
 } from "../../application/ports/unit-of-work.port";
+import { AuditEntryInput } from "../../application/ports/audit-log.port";
+import { toAuditLogRow } from "./audit-log.mapper";
 
 
 type PrismaTx = Prisma.TransactionClient;
@@ -21,9 +23,48 @@ interface RawAccountLockRow {
   status: "ACTIVE" | "CLOSED";
 }
 
+// Prisma tra cot DECIMAL ve dang Prisma.Decimal. Port khai bao tien la string,
+// nen doi sang string ngay tai adapter (truoc day dung "as unknown as" nen
+// runtime van la Decimal, lam so sanh "=== '500000'" o tang tren bi sai).
+type DecimalLike = { toString(): string };
+
+function toTransactionEntryRecord(record: {
+  id: string;
+  accountId: string;
+  transferId: string | null;
+  transactionType: TransactionEntryRecord['transactionType'];
+  referenceType: TransactionEntryRecord['referenceType'];
+  amount: DecimalLike;
+  balanceAfter: DecimalLike;
+  status: string;
+  description: string | null;
+  idempotencyKey?: string | null;
+  createdAt: Date;
+}): TransactionEntryRecord {
+  return {
+    ...record,
+    amount: record.amount.toString(),
+    balanceAfter: record.balanceAfter.toString(),
+  };
+}
+
+function toTransferRecord(record: {
+  id: string;
+  sourceAccountId: string;
+  destinationAccountId: string;
+  initiatedByUserId: string;
+  amount: DecimalLike;
+  description: string | null;
+  idempotencyKey: string;
+  status: string;
+  createdAt: Date;
+}): TransferRecord {
+  return { ...record, amount: record.amount.toString() };
+}
+
 @Injectable()
 export class PrismaUnitOfWork implements UnitOfWorkPort {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   async execute<T>(
     work: (ctx: MoneyMovementTransactionContext) => Promise<T>,
@@ -53,6 +94,27 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
             `,
           );
           return rows[0] ?? null;
+        },
+
+        lockPairForUpdate: async (
+          firstId: string,
+          secondId: string,
+        ): Promise<[AccountSnapshot | null, AccountSnapshot | null]> => {
+          const rows = await tx.$queryRaw<RawAccountLockRow[]>(
+            Prisma.sql`
+              SELECT
+                id,
+                user_id AS "userId",
+                current_balance::text AS "currentBalance",
+                status
+              FROM bank_accounts
+              WHERE id IN (${firstId}, ${secondId})
+              ORDER BY id ASC
+              FOR UPDATE
+            `,
+          );
+          const byId = new Map(rows.map((r) => [r.id, r]));
+          return [byId.get(firstId) ?? null, byId.get(secondId) ?? null];
         },
 
         findByAccountNumber: async (
@@ -86,6 +148,7 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
             where: { id: accountId },
             data: { currentBalance: newBalance },
           });
+
         },
       },
 
@@ -102,9 +165,36 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
               amount: input.amount,
               balanceAfter: input.balanceAfter,
               description: input.description ?? null,
+              idempotencyKey: input.idempotencyKey ?? null,
             },
           });
-          return record as unknown as TransactionEntryRecord;
+          return toTransactionEntryRecord(record);
+        },
+
+        findByAccountAndIdempotencyKey: async (
+          accountId: string,
+          idempotencyKey: string,
+        ): Promise<TransactionEntryRecord | null> => {
+          const record = await tx.financialTransaction.findUnique({
+            where: { uq_transaction_idempotency: { accountId, idempotencyKey } },
+          });
+          return record ? toTransactionEntryRecord(record) : null;
+        },
+
+        createMany: async (
+          inputs: CreateTransactionEntryInput[],
+        ): Promise<void> => {
+          await tx.financialTransaction.createMany({
+            data: inputs.map((input) => ({
+              accountId: input.accountId,
+              transferId: input.transferId ?? null,
+              transactionType: input.transactionType,
+              referenceType: input.referenceType,
+              amount: input.amount,
+              balanceAfter: input.balanceAfter,
+              description: input.description ?? null,
+            })),
+          });
         },
       },
 
@@ -121,7 +211,7 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
               },
             },
           });
-          return record ? (record as unknown as TransferRecord) : null;
+          return record ? toTransferRecord(record) : null;
         },
 
         create: async (input: CreateTransferInput): Promise<TransferRecord> => {
@@ -135,7 +225,13 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
               idempotencyKey: input.idempotencyKey,
             },
           });
-          return record as unknown as TransferRecord;
+          return toTransferRecord(record);
+        },
+      },
+
+      audit: {
+        record: async (entry: AuditEntryInput): Promise<void> => {
+          await tx.auditLog.create({ data: toAuditLogRow(entry) });
         },
       },
     };

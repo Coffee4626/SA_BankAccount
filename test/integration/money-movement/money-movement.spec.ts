@@ -182,6 +182,18 @@ describe('Money Movement Integration Tests (Real Postgres)', () => {
     expect(updatedAccount?.currentBalance.toString()).toBe('300000');
   });
 
+  it('Idempotency-Key: 5 request rút cùng key gửi đồng thời chỉ rút đúng một lần', async () => {
+    const account = await createTestAccount(defaultUserId, '100000');
+    const command = { accountId: account.id, userId: defaultUserId, amount: '30000', idempotencyKey: 'cash-concurrent-0001' };
+    const results = await Promise.all(Array.from({ length: 5 }, () => withdrawUseCase.execute(command)));
+    expect(results.filter((r) => !r.isReplay)).toHaveLength(1);
+    expect(new Set(results.map((r) => r.transaction.id)).size).toBe(1);
+    const updated = await prisma.bankAccount.findUnique({ where: { id: account.id } });
+    expect(updated?.currentBalance.toString()).toBe('70000');
+    const rows = await prisma.financialTransaction.count({ where: { accountId: account.id, referenceType: 'CASH_WITHDRAWAL' } });
+    expect(rows).toBe(1);
+  });
+
   it('UC-06: chống rút tiền thấu chi khi 2 request rút đồng thời', async () => {
     const account = await createTestAccount(defaultUserId, '100000');
     const results = await Promise.allSettled([
