@@ -58,7 +58,7 @@ async function register(name) {
   const login = await http('/auth/login', { method: 'POST', body: { email, password } });
   assert.equal(login.data.user.id, registered.data.id);
   assert.equal(login.data.user.passwordHash, undefined);
-  return { ...registered.data, token: login.data.accessToken, registration: body };
+  return { ...registered.data, token: login.data.accessToken, refreshToken: login.data.refreshToken, registration: body };
 }
 
 async function open(user, balance = '0') {
@@ -315,4 +315,59 @@ test('security headers are set and oversized JSON bodies are rejected', async ()
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"email":',
   });
   assert.equal(malformed.status, 400);
+});
+
+test('refresh token rotates once; logout revokes access and refresh tokens of that session only', async () => {
+  const dave = await register('dave');
+  assert.equal(typeof dave.refreshToken, 'string');
+  const phone = (await http('/auth/login', { method: 'POST', body: { email: dave.registration.email, password } })).data;
+
+  const rotated = (await http('/auth/refresh', { method: 'POST', body: { refreshToken: dave.refreshToken } })).data;
+  assert.notEqual(rotated.refreshToken, dave.refreshToken);
+  await http('/accounts', { token: rotated.accessToken });
+
+  const out = await http('/auth/logout', { method: 'POST', token: rotated.accessToken });
+  assert.deepEqual(out.data, { revokedSessions: 1 });
+  // Access token cũ và mới của phiên này đều bị chặn ngay, refresh token cũng chết.
+  await http('/accounts', { token: dave.token, status: 401, code: 'UNAUTHORIZED' });
+  await http('/accounts', { token: rotated.accessToken, status: 401, code: 'UNAUTHORIZED' });
+  await http('/auth/refresh', { method: 'POST', body: { refreshToken: rotated.refreshToken }, status: 401, code: 'INVALID_REFRESH_TOKEN' });
+  // Phiên trên thiết bị khác vẫn dùng được.
+  await http('/accounts', { token: phone.accessToken });
+
+  await http('/auth/logout-all', { method: 'POST', token: phone.accessToken });
+  await http('/accounts', { token: phone.accessToken, status: 401, code: 'UNAUTHORIZED' });
+});
+
+test('reusing a spent refresh token revokes the whole session', async () => {
+  const erin = await register('erin');
+  const next = (await http('/auth/refresh', { method: 'POST', body: { refreshToken: erin.refreshToken } })).data;
+  await http('/auth/refresh', { method: 'POST', body: { refreshToken: erin.refreshToken }, status: 401, code: 'INVALID_REFRESH_TOKEN' });
+  await http('/accounts', { token: next.accessToken, status: 401, code: 'UNAUTHORIZED' });
+  await http('/auth/refresh', { method: 'POST', body: { refreshToken: next.refreshToken }, status: 401, code: 'INVALID_REFRESH_TOKEN' });
+  const { rows } = await db.query('SELECT revoke_reason FROM auth_sessions WHERE user_id = $1', [erin.id]);
+  assert.deepEqual(rows.map(r => r.revoke_reason), ['REUSE_DETECTED']);
+});
+
+test('money requests leave an audit row with outcome, IP, User-Agent and request id', async () => {
+  const account = await open(alice, '1000');
+  const ok = await http(`/accounts/${account.id}/transactions`, {
+    method: 'POST', token: alice.token, status: 201, headers: { 'User-Agent': 'e2e-audit' },
+    body: { type: 'DEBIT', amount: '400' },
+  });
+  const rejected = await http(`/accounts/${account.id}/transactions`, {
+    method: 'POST', token: alice.token, status: 409, code: 'INSUFFICIENT_FUNDS',
+    body: { type: 'DEBIT', amount: '999999' },
+  });
+  const { rows } = await db.query(
+    'SELECT outcome, error_code, reference_id, ip, user_agent, request_id FROM audit_logs WHERE account_id = $1 ORDER BY id',
+    [account.id],
+  );
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(r => [r.outcome, r.error_code]), [['SUCCEEDED', null], ['REJECTED', 'INSUFFICIENT_FUNDS']]);
+  assert.equal(rows[0].reference_id, ok.data.id);
+  assert.equal(rows[0].user_agent, 'e2e-audit');
+  assert.equal(rows[0].request_id, ok.meta.requestId);
+  assert.equal(rows[1].request_id, rejected.meta.requestId);
+  assert.match(rows[0].ip, /127\.0\.0\.1/);
 });
