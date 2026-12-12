@@ -17,6 +17,8 @@ describe('AuthController', () => {
     controller = new AuthController(
       mockRegisterUseCase as unknown as RegisterUserUseCase,
       mockLoginUseCase as unknown as LoginUseCase,
+      { execute: jest.fn() } as never,
+      { execute: jest.fn() } as never,
     );
   });
 
@@ -64,9 +66,10 @@ describe('AuthController', () => {
 
       mockLoginUseCase.execute.mockResolvedValue(expectedResponse);
 
-      const result = await controller.login(dto);
+      const meta = { ip: '127.0.0.1', userAgent: 'jest', requestId: 'req-1' };
+      const result = await controller.login(dto, meta);
 
-      expect(mockLoginUseCase.execute).toHaveBeenCalledWith(dto);
+      expect(mockLoginUseCase.execute).toHaveBeenCalledWith({ ...dto, meta });
       expect(result).toEqual(expectedResponse);
     });
   });

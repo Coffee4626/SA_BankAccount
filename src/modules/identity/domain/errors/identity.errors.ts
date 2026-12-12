@@ -36,3 +36,12 @@ export class InvalidCredentialsError extends AppError {
     super("Email or password is incorrect");
   }
 }
+
+/** Refresh token không hợp lệ, hết hạn, đã dùng, hoặc phiên đã bị thu hồi. Cùng 1 lỗi cho mọi trường hợp. */
+export class InvalidRefreshTokenError extends AppError {
+  readonly errorCode = "INVALID_REFRESH_TOKEN";
+  readonly httpStatus = 401;
+  constructor() {
+    super("Refresh token is invalid or expired");
+  }
+}

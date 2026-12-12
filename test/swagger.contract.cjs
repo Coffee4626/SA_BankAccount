@@ -55,7 +55,9 @@ async function main() {
       for (const [method, operation] of Object.entries(methods)) {
         operations.push(`${method} ${path}`);
         assert.ok(operation.tags.every(tag => document.tags.some(item => item.name === tag)));
-        if (path.includes('/auth/')) {
+        // Đăng xuất cần access token; các route /auth/ còn lại là public.
+        const needsToken = !path.includes('/auth/') || /\/auth\/logout/.test(path);
+        if (!needsToken) {
           assert.ok(!operation.security?.length, 'Auth routes must be public');
         } else {
           assert.deepEqual(operation.security, [{ 'access-token': [] }]);
@@ -73,10 +75,13 @@ async function main() {
         }
         assert.ok(operation.responses['400']);
         assert.ok(operation.responses['500']);
-        if (!path.includes('/auth/')) assert.ok(operation.responses['401']);
+        if (needsToken) assert.ok(operation.responses['401']);
       }
     }
-    assert.equal(operations.length, 9);
+    assert.equal(operations.length, 12);
+    for (const route of ['post /api/v1/auth/refresh', 'post /api/v1/auth/logout', 'post /api/v1/auth/logout-all']) {
+      assert.ok(operations.includes(route), route);
+    }
     const schemas = document.components.schemas;
     assert.ok(schemas.RegisterDto.required.includes('confirmPassword'));
     assert.ok(new RegExp(schemas.RegisterDto.properties.password.pattern)

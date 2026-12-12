@@ -13,7 +13,7 @@ describe('JwtTokenService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new JwtTokenService(mockConfig as any);
+    service = new JwtTokenService(mockConfig as any, { add: jest.fn(), has: jest.fn().mockReturnValue(false) });
   });
 
   describe('signAccessToken', () => {

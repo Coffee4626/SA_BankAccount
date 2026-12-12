@@ -1,4 +1,4 @@
-import type { TokenServicePort } from "@src/common/security/ports";
+import type { RequestMeta } from "@src/common/audit";
 import type {
   UserRepositoryPort,
   PasswordHasherPort,
@@ -6,10 +6,13 @@ import type {
 } from "@src/modules/identity/application/ports";
 import { randomBytes } from "node:crypto";
 import { InvalidCredentialsError } from "@src/modules/identity/domain/errors";
+import type { SessionIssuer } from "./session-issuer";
 
 export interface LoginCommand {
   email: string;
   password: string;
+  /** IP, User-Agent lưu cùng phiên đăng nhập. */
+  meta?: RequestMeta;
 }
 // Khi email khong ton tai, van chay bcrypt.compare voi mot hash gia de thoi gian
 // phan hoi giong truong hop email co that (chong do email qua timing).
@@ -22,7 +25,7 @@ export class LoginUseCase {
   constructor(
     private readonly userRepository: UserRepositoryPort,
     private readonly passwordHasher: PasswordHasherPort,
-    private readonly tokenService: TokenServicePort,
+    private readonly sessions: SessionIssuer,
     private readonly loginAttempts: LoginAttemptsPort,
   ) {}
 
@@ -74,10 +77,12 @@ export class LoginUseCase {
       await this.rehash(user.id, dto.password);
     }
 
-    const accessToken = await this.tokenService.signAccessToken(user.id);
+    const { accessToken, refreshToken, refreshTokenExpiresAt } = await this.sessions.start(user.id, dto.meta);
 
     return {
       accessToken,
+      refreshToken,
+      refreshTokenExpiresAt,
       user: user.toSafeObject(),
     };
   }
