@@ -1,0 +1,61 @@
+{
+  "mode": "full",
+  "targets": [
+    {
+      "label": "baseline",
+      "commit": "c347c921d77ba533cfacd8e180feccef720be013",
+      "env": {},
+      "only": null
+    },
+    {
+      "label": "improved",
+      "commit": "426620dbd0822383f3ce3d1a43cb55265405cbd3",
+      "env": {},
+      "only": null
+    },
+    {
+      "label": "improved-v2",
+      "commit": "e8c0e9a360c5d24fb31995e001778f5508f6030e",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0"
+      },
+      "only": null
+    },
+    {
+      "label": "improved-no-bulkhead",
+      "commit": "e8c0e9a360c5d24fb31995e001778f5508f6030e",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0",
+        "BCRYPT_MAX_CONCURRENT": "0"
+      },
+      "only": [
+        "login"
+      ]
+    }
+  ],
+  "per_service_runs": 240,
+  "all_services_runs": 21,
+  "ledger_ok": true,
+  "all_services_balances_ok": true,
+  "race": [
+    {
+      "target": "baseline",
+      "success_201": 10,
+      "insufficient_409": 10,
+      "final_balance": "0"
+    },
+    {
+      "target": "improved",
+      "success_201": 10,
+      "insufficient_409": 10,
+      "final_balance": "0"
+    },
+    {
+      "target": "improved-v2",
+      "success_201": 10,
+      "insufficient_409": 10,
+      "final_balance": "0"
+    }
+  ],
+  "elapsed_min": 343.7
+}

@@ -56,7 +56,7 @@ export class AuthCapacityExceededError extends AppError {
 | Biến | Mặc định | Ý nghĩa |
 | :--- | :---: | :--- |
 | `BCRYPT_MAX_CONCURRENT` | 2 | Số phép bcrypt cùng lúc, mỗi tiến trình. `0` = tắt |
-| `BCRYPT_MAX_QUEUE` | 0 | Chỗ trong hàng đợi. `0` = không chờ, hết chỗ là `503` |
+| `BCRYPT_MAX_QUEUE` | 4 (PR để 0, đổi sau đo lại) | Chỗ trong hàng đợi. `0` = không chờ, hết chỗ là `503` |
 | `BCRYPT_QUEUE_TIMEOUT_MS` | 500 | Chờ quá mức này → `503` |
 
 **Test:** 3 unit test mới trong `bcrypt-password-hasher.spec.ts` (giới hạn chung cho hash và compare; trao chỗ đúng thứ tự; loại request quá hạn).
@@ -91,7 +91,8 @@ Hàng đợi khi bật: 4 chỗ, chờ tối đa 500 ms. p95 tính trên request
 
 ## Đánh đổi, còn thiếu
 
-- **Mặc định từ chối nhiều.** Giới hạn 2, không hàng đợi → người thứ 3 đăng nhập cùng lúc nhận `503`. Thử trên máy dev: 5 VU đăng nhập liên tục → ~40% bị `503`.
-- **Mặc định khác khuyến nghị.** Báo cáo khuyên "2 + hàng đợi", code để `BCRYPT_MAX_QUEUE=0`. Chốt lại sau khi có số đo mới.
+- **Mặc định từ chối nhiều.** Giới hạn 2, không hàng đợi → người thứ 3 đăng nhập cùng lúc nhận `503`. Đo lại: 5 VU chỉ đăng nhập → 43% bị `503`.
+- ~~Mặc định khác khuyến nghị~~ → đo lại sau khi gộp ([02 §5](../02-ket-qua-do.md#5-chốt-mặc-định-bulkhead)): hàng đợi 4 hơn hàng đợi 0 ở mọi chức năng (tổng +3,9%, login +10%, 503 −17%). Đã đổi mặc định `BCRYPT_MAX_QUEUE` 0 → 4.
+- **Chỉ có đăng nhập thì bulkhead thiệt.** Đỉnh login 22/s khi bật, 43/s khi tắt.
 - ~~`503` chưa có `Retry-After`~~ → đợt 2 trả `Retry-After: 1` ([09](09-header-va-body.md)).
 - Giới hạn theo từng tiến trình: 3 instance → tổng 3 × N.
