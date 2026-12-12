@@ -20,6 +20,7 @@ Cải tiến trên hệ thống Phase 1 của nhóm trước (`HUY-TD16/SA_BankA
 | 7 | Chống dò mật khẩu: giới hạn theo IP, khoá email sau 5 lần sai, băm lại hash cũ, cố định JWT HS256 | Bảo mật | `AuthRateLimitGuard`, `LoginAttemptsPort`, `needsRehash` | [07](cai-tien/07-chong-do-mat-khau.md) |
 | 8 | `Idempotency-Key` cho nạp/rút | Nghiệp vụ | Cột `idempotency_key` + unique index, `findCashReplay` | [08](cai-tien/08-idempotency-nap-rut.md) |
 | 9 | Header bảo mật, body tối đa 16 KB, trả 413 thay vì 500, `Retry-After`, kiểm tra `DB_POOL_MAX` | Bảo mật, cấu hình | `helmet`, filter lỗi, `env.schema.ts` | [09](cai-tien/09-header-va-body.md) |
+| 10 | Mặc định bulkhead: hàng đợi 0 → 4 | Chịu tải | `BCRYPT_MAX_QUEUE` trong `env.schema.ts`, `app.config.ts` | [04](cai-tien/04-bulkhead-dang-nhap.md), [02 §5](02-ket-qua-do.md#5-chốt-mặc-định-bulkhead) |
 
 PR #4 (Wind-ltt06) là báo cáo đo của #1–#3, đo theo setting riêng → [tham-khao/](tham-khao/bao-cao-scale-PR4.md).
 
@@ -27,7 +28,21 @@ PR #4 (Wind-ltt06) là báo cáo đo của #1–#3, đo theo setting riêng → 
 
 Bản gốc, đợt 1 và đợt 2 đo trong cùng một session Kaggle, setting Phase 1. Chi tiết: [02-ket-qua-do.md](02-ket-qua-do.md).
 
-<!-- KET-QUA-TOM-TAT -->
+Đo ngày 2026-12-11. Bản gốc đo lại lệch Phase 1 tối đa 2,4% → setting đúng.
+
+| Chỉ số | Bản gốc | Đợt 2 | Thay đổi |
+| :--- | ---: | ---: | ---: |
+| Login 1 VU, p95 | 325 ms | 84 ms | −74% |
+| Login đỉnh (chỉ login, tắt bulkhead) | 11,3/s | 43,0/s | ×3,8 |
+| Toàn hệ thống, tổng RPS thành công | 127,1 | 238,6 | +88% |
+| Toàn hệ thống, p95 list_accounts | 365 ms | 108 ms | −70% |
+| Toàn hệ thống, nạp + rút + chuyển /s | 21,9 | 25,8 | +18% |
+| list / debit / transfer, đỉnh (đo riêng) | 423 / 97 / 146 | 428 / 99 / 139 | ±5%, không đổi |
+| Sai lệch tiền | 0 | 0 | |
+
+Toàn hệ thống đo với bulkhead 2 + hàng đợi 4 (mặc định mới). Đợt 2 không chậm hơn đợt 1 (lệch ±5%).
+
+![Toàn hệ thống](images/ket-qua-toan-he-thong.png)
 
 | Bộ test | Gốc `c347c92` | Đợt 1 | Đợt 2 |
 | :--- | :---: | :---: | :---: |
@@ -42,13 +57,13 @@ Bản gốc, đợt 1 và đợt 2 đo trong cùng một session Kaggle, setting
 
 ## 4. Thứ tự ưu tiên
 
-[03-thu-tu-uu-tien.md](03-thu-tu-uu-tien.md): 12 cải tiến xếp hạng; hạng 1–7 đã làm ở đợt 2.
+[03-thu-tu-uu-tien.md](03-thu-tu-uu-tien.md): 12 cải tiến xếp hạng; hạng 1–8 đã làm ở đợt 2.
 
 ## 5. Còn tồn đọng
 
 | Mảng | Việc |
 | :--- | :--- |
-| Chịu tải | Chốt mặc định bulkhead sau khi có số đo |
+| Chịu tải | list, transfer kín 1 luồng Node: cần nhiều tiến trình API |
 | Tốc độ | Lịch sử giao dịch dùng `OFFSET` + `COUNT(*)` (đổi API) |
 | Bảo mật | Refresh token / thu hồi token; audit log |
 | Chịu tải | Rate limit và bulkhead dùng chung khi chạy nhiều instance (Redis) |
