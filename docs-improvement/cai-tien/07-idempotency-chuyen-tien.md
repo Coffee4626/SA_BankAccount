@@ -1,7 +1,6 @@
-# 05 — Chặn dùng lại `Idempotency-Key` cho lệnh chuyển tiền khác
+# 07 — Chặn dùng lại `Idempotency-Key` cho lệnh chuyển tiền khác
 
-**Người làm:** vnzoloboy09 (Nguyễn Thành Đạt) · PR #7 · nhánh `feat/idempotency-payload-check`
-**Loại:** nghiệp vụ. Không phải cải tiến tốc độ.
+**Mảng:** nghiệp vụ · **Đợt 1**
 
 ## Vấn đề
 
@@ -46,7 +45,7 @@ if (existingTransfer) {
 - Unit (`transfer-money.use-case.spec.ts`): đổi `amount` hoặc `description` → lỗi, số dư và sổ cái không đổi.
 - E2E (`banking-http.e2e.cjs`): đổi số tiền/người nhận/mô tả → `409`; 2 request cùng lúc, cùng key, khác số tiền → `201` + `409`.
 
-**Sửa khi gộp** (`fa633fe`): bản PR so `String(existingTransfer.amount)` vì `amount` lúc chạy là `Prisma.Decimal` dù khai báo `string` — adapter ép kiểu `as unknown as`. Đã sửa adapter đổi sang `string` khi đọc DB → use case so chuỗi trực tiếp. Sửa này cũng làm `banking-flow.spec.ts` (fail sẵn trên `main`) chạy qua.
+**Sửa kiểu số tiền** (`fa633fe`): bản đầu so `String(existingTransfer.amount)` vì `amount` lúc chạy là `Prisma.Decimal` dù khai báo `string` — adapter ép kiểu `as unknown as`. Đã sửa adapter đổi sang `string` khi đọc DB → use case so chuỗi trực tiếp. Sửa này cũng làm `banking-flow.spec.ts` (fail sẵn trên `main`) chạy qua.
 
 ## Kết quả
 

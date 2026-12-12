@@ -1,8 +1,12 @@
-# 01 — Pool kết nối PostgreSQL: 10 → 15
+# 02 — Pool kết nối PostgreSQL: 10 → 15
 
-**Người làm:** Wind-ltt06 · PR #1 · nhánh `perf/db-pool-scaling`
+**Mảng:** tốc độ · **Đợt 1**
 
-> Số liệu trang này đo theo setting riêng (40 user × 10 triệu VND, 100–400 request mỗi mức, `UV_THREADPOOL_SIZE=16`). Chỉ dùng để chọn tham số. Số so sánh chính thức: [02-ket-qua-do.md](../02-ket-qua-do.md).
+**Kết quả đo lại (setting Phase 1):** đỉnh list và transfer không đổi (±5%). Ở setting này API kín 1 lõi CPU trước khi hết kết nối, nên pool không còn là chỗ nghẽn. Tác dụng của pool thấy rõ ở tải vừa trong bảng đo ban đầu bên dưới. Chi tiết: [02-ket-qua-do.md](../02-ket-qua-do.md#list-debit-transfer).
+
+> Notebook: [sa-bankaccount-scaling-benchmark.ipynb](../notebooks/sa-bankaccount-scaling-benchmark.ipynb).
+>
+> Các bảng dưới là lần đo ban đầu để chọn tham số, setting riêng (40 user × 10 triệu VND, 100–400 request mỗi mức, `UV_THREADPOOL_SIZE=16`). Số so sánh chính thức: [02-ket-qua-do.md](../02-ket-qua-do.md).
 
 ## Vấn đề
 
@@ -89,6 +93,5 @@ Dò kỹ vùng 11–17 (`transfer`, concurrency 100, 2 lượt độc lập × 3
 
 ## Còn thiếu
 
-- ~~`DB_POOL_MAX` chưa được kiểm tra~~ → đã thêm vào `env.schema.ts` ở đợt 2 ([09](09-header-va-body.md)).
-- Notebook `sa-bankaccount-scaling-benchmark` nằm trên tài khoản Kaggle của Wind-ltt06, chưa có trong repo.
+- ~~`DB_POOL_MAX` chưa được kiểm tra~~ → đã thêm vào `env.schema.ts` ở đợt 2 ([06](06-header-va-body.md)).
 - Quá 6 instance: cần PgBouncer.

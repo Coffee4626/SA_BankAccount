@@ -1,10 +1,10 @@
 # 08 — `Idempotency-Key` cho nạp/rút tiền
 
-**Đợt 2** · commit `e903df2`
+**Mảng:** nghiệp vụ · **Đợt 2** · commit `e903df2`
 
 ## Vấn đề
 
-Chuyển tiền có `Idempotency-Key` ([05](05-idempotency-key.md)), nạp/rút thì không. Mạng rớt sau khi server đã rút tiền, client gửi lại → rút hai lần.
+Chuyển tiền có `Idempotency-Key` ([07](07-idempotency-chuyen-tien.md)), nạp/rút thì không. Mạng rớt sau khi server đã rút tiền, client gửi lại → rút hai lần.
 
 ## Code thay đổi
 

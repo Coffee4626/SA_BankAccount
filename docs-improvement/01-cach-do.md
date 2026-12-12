@@ -31,8 +31,8 @@ Mượn nguyên Phase 1 (`test/performance/protocol.json`). Nhóm chỉ thêm wo
 | Dữ liệu | 1 user, 20 tài khoản × 1 tỷ VND, tạo lại mỗi lượt | Phase 1 |
 | Một lượt | 10 s làm nóng + 60 s đo, nghỉ 2 s | Phase 1 |
 | Lặp | 3 lần, lần chẵn đảo thứ tự | Phase 1 |
-| VU | 1, 5, 20 **+ 50, 100** | Thêm (PR #4) |
-| Workload | login, list, debit **+ transfer, transfer_hot** | Thêm (PR #4) |
+| VU | 1, 5, 20 **+ 50, 100** | Nhóm thêm |
+| Workload | login, list, debit **+ transfer, transfer_hot** | Nhóm thêm |
 
 Cấu hình đầy đủ: [`protocol-improvement.json`](../test/performance/protocol-improvement.json).
 
@@ -41,7 +41,7 @@ Cấu hình đầy đủ: [`protocol-improvement.json`](../test/performance/prot
 | Nhãn | Commit | Nội dung |
 | :--- | :--- | :--- |
 | `baseline` | `c347c92` | Bản gốc |
-| `improved` | `426620d` | Đợt 1: gộp PR #1–#5, #7 + sửa lỗi gộp |
+| `improved` | `426620d` | Đợt 1: bcrypt 10 vòng, pool 15, gộp SQL chuyển tiền, bulkhead, idempotency chuyển tiền |
 | `improved-v2` | `e8c0e9a` | Đợt 2: thêm bảo mật, idempotency nạp/rút |
 | `improved-no-bulkhead` | `e8c0e9a` | Đợt 2, tắt bulkhead — chỉ đo login, để tách tác dụng của bulkhead |
 
@@ -62,13 +62,13 @@ Mỗi lượt một loại request. Script: [`k6-per-service.js`](../test/perfor
 | `transfer_hot` | Chuyển 1 VND | Mọi VU chuyển vào cùng 1 tài khoản → tranh khoá |
 
 - **A**: ô trùng Phase 1 (login/list/debit × 1, 5, 20 VU). So thẳng với nhóm trước.
-- **C**: phần nối dài (50, 100 VU, 2 workload chuyển tiền). Tìm chỗ nghẽn khi tăng người dùng — mục tiêu của PR #4.
+- **C**: phần nối dài (50, 100 VU, 2 workload chuyển tiền). Tìm chỗ nghẽn khi tăng người dùng.
 
 Logic kiểm tra login/list/debit chép nguyên từ script Phase 1.
 
 ### B — toàn hệ thống cùng lúc
 
-Kịch bản của PR #5 ([`kaggle-all-services.js`](../test/performance/kaggle-all-services.js)). 72 VU, 16 IP nguồn, 10 loại request song song:
+Kịch bản của nhóm ([`kaggle-all-services.js`](../test/performance/kaggle-all-services.js)). 72 VU, 16 IP nguồn, 10 loại request song song:
 
 | Request | VU |
 | :--- | :---: |
@@ -77,7 +77,7 @@ Kịch bản của PR #5 ([`kaggle-all-services.js`](../test/performance/kaggle-
 | account_detail, list_transactions, deposit, withdraw, transfer | 5 mỗi loại |
 | open_account, close_account | 1 mỗi loại |
 
-Mục đích: xem các chức năng giành CPU của nhau. Thêm so với PR #5: đo CPU API.
+Mục đích: xem các chức năng giành CPU của nhau. Có đo CPU API.
 Đợt 1 và đợt 2 chạy 3 cấu hình bulkhead: `2 / không hàng đợi` (mặc định lúc đo), `tắt`, `2 / hàng đợi 4` (mặc định mới sau đo).
 
 ### Rút vượt số dư
@@ -115,8 +115,8 @@ Không so trực tiếp được với Phase 1:
 
 | Lần đo | Khác Phase 1 |
 | :--- | :--- |
-| Wind-ltt06 (PR #1–#4) | 40 user × 10 triệu VND; 100–400 request mỗi mức, vài giây; không nghỉ; `UV_THREADPOOL_SIZE=16`; notebook chưa có trong repo |
-| Coffee4626 (PR #5) | Đúng setting, nhưng code còn bcrypt 12 và chưa đo CPU |
+| Đo ban đầu cải tiến [01](cai-tien/01-bcrypt-rounds.md)–[03](cai-tien/03-chuyen-tien-gop-sql.md) ([báo cáo](tham-khao/bao-cao-do-scale-ban-dau.md), [notebook](notebooks/sa-bankaccount-scaling-benchmark.ipynb)) | 40 user × 10 triệu VND; 100–400 request mỗi mức, vài giây; không nghỉ; `UV_THREADPOOL_SIZE=16` |
+| Đo ban đầu bulkhead [04](cai-tien/04-bulkhead-dang-nhap.md) ([notebook](notebooks/do-bulkhead-ban-dau.ipynb)) | Đúng setting, nhưng code còn bcrypt 12 và chưa đo CPU |
 
 ## 7. Chạy lại
 

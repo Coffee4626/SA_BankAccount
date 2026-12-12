@@ -1,8 +1,12 @@
-# 03 — bcrypt: 12 → 10 vòng
+# 01 — bcrypt: 12 → 10 vòng
 
-**Người làm:** Wind-ltt06 · PR #3 · nhánh `perf/bcrypt-rounds-optimization`
+**Mảng:** tốc độ · **Đợt 1**
 
-> Số liệu trang này đo theo setting riêng (40–80 request mỗi mức, `DB_POOL_MAX=15`, `UV_THREADPOOL_SIZE=16`). Số so sánh chính thức: [02-ket-qua-do.md](../02-ket-qua-do.md).
+**Kết quả đo lại (setting Phase 1):** login 1 VU p95 325 → 84 ms; đỉnh 11,3 → 43,0 lần/giây khi tắt bulkhead. Chi tiết: [02-ket-qua-do.md](../02-ket-qua-do.md#login).
+
+> Notebook: [sa-bankaccount-scaling-benchmark.ipynb](../notebooks/sa-bankaccount-scaling-benchmark.ipynb).
+>
+> Các bảng dưới là lần đo ban đầu để chọn số vòng, setting riêng (40–80 request mỗi mức, `DB_POOL_MAX=15`, `UV_THREADPOOL_SIZE=16`). Số so sánh chính thức: [02-ket-qua-do.md](../02-ket-qua-do.md).
 
 ## Vấn đề
 
@@ -19,7 +23,7 @@ Chỉ đổi giá trị mặc định:
 | File | Trước | Sau |
 | :--- | :--- | :--- |
 | `src/common/config/env.schema.ts` | `BCRYPT_ROUNDS: number = 12;` | `= 10;` |
-| `src/common/config/app.config.ts` *(sửa khi gộp)* | `?? "12"` | `?? "10"` |
+| `src/common/config/app.config.ts` | `?? "12"` | `?? "10"` |
 | `.env.example` | `BCRYPT_ROUNDS=12` | `=10` |
 | `docker-compose.yml` | `${BCRYPT_ROUNDS:-12}` | `:-10` |
 | `test/unit/common/config/env.schema.spec.ts` | kỳ vọng 12 | kỳ vọng 10 |
@@ -58,7 +62,7 @@ Theo mức tải (RPS / p95 ms):
 
 **Chọn 10.** Đánh đổi: hash bị lộ thì dò nhanh hơn 4 lần so với 12.
 
-## Lỗi bảo mật phát sinh, đã sửa khi gộp
+## Hệ quả phụ: lộ email đã đăng ký, và cách chặn
 
 Email không tồn tại → login vẫn chạy `bcrypt.compare` với một hash giả, để thời gian trả lời giống email có thật. Hash giả viết cứng 12 vòng. Sau khi hạ xuống 10:
 
@@ -90,4 +94,4 @@ prepareDummyHash(): Promise<string> {
 
 `identity.module.ts` gọi `await useCase.prepareDummyHash()` khi tạo `LoginUseCase`. Thêm 1 unit test.
 
-**Tiếp theo (đã làm ở đợt 2):** tài khoản đăng ký trước khi đổi vẫn hash 12 vòng → vẫn chậm hơn email không tồn tại. Đã thêm băm lại sau khi đăng nhập đúng — [07](07-chong-do-mat-khau.md#3-băm-lại-hash-bcrypt-cũ).
+**Tiếp theo (đã làm ở đợt 2):** tài khoản đăng ký trước khi đổi vẫn hash 12 vòng → vẫn chậm hơn email không tồn tại. Đã thêm băm lại sau khi đăng nhập đúng — [05](05-chong-do-mat-khau.md#3-băm-lại-hash-bcrypt-cũ).
