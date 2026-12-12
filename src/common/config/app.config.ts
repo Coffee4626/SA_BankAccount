@@ -9,6 +9,6 @@ export default registerAs("app", () => ({
   globalPrefix: "api/v1",
   bcryptRounds: parseInt(process.env.BCRYPT_ROUNDS ?? "10", 10),
   bcryptMaxConcurrent: parseInt(process.env.BCRYPT_MAX_CONCURRENT ?? "2", 10),
-  bcryptMaxQueue: parseInt(process.env.BCRYPT_MAX_QUEUE ?? "0", 10),
+  bcryptMaxQueue: parseInt(process.env.BCRYPT_MAX_QUEUE ?? "4", 10),
   bcryptQueueTimeoutMs: parseInt(process.env.BCRYPT_QUEUE_TIMEOUT_MS ?? "500", 10),
 }));

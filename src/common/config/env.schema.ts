@@ -60,7 +60,7 @@ class EnvironmentVariables {
   @Type(() => Number)
   @IsInt()
   @Min(0)
-  BCRYPT_MAX_QUEUE: number = 0;
+  BCRYPT_MAX_QUEUE: number = 4;
 
   @Type(() => Number)
   @IsInt()
