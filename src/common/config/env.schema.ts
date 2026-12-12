@@ -4,10 +4,12 @@ import {
   IsInt,
   IsNotEmpty,
   IsString,
+  Matches,
   Max,
   Min,
   validateSync,
 } from "class-validator";
+import { DURATION_PATTERN } from "./duration";
 
 /**
  * env.schema.ts - validate TOÀN BỘ biến môi trường bắt buộc lúc app khởi động
@@ -41,10 +43,18 @@ class EnvironmentVariables {
   @IsNotEmpty()
   JWT_ACCESS_SECRET!: string;
 
-  // "hạn dùng ngắn-vừa (ví dụ 60 phút — không cần refresh rotation ở Pha 1)" - BR-AUTH #5 bản rút gọn.
+  // Access token ngắn hạn; hết hạn thì client dùng refresh token để lấy token mới.
+  // Số giây hoặc số + s/m/h/d ("15m", "2h").
   @IsString()
-  @IsNotEmpty()
-  JWT_ACCESS_TTL = "60m";
+  @Matches(DURATION_PATTERN)
+  JWT_ACCESS_TTL = "15m";
+
+  // Refresh token hết hạn sau N ngày không dùng (mỗi lần đổi token thì tính lại).
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  JWT_REFRESH_TTL_DAYS: number = 7;
 
   @Type(() => Number)
   @IsInt()
