@@ -1,6 +1,8 @@
 # 04 — Bulkhead: giới hạn số phép bcrypt chạy cùng lúc
 
-**Người làm:** Coffee4626 · PR #5 · nhánh `perf/bulkhead`
+**Mảng:** chịu tải · **Đợt 1**, mặc định chốt lại ở đợt 2
+
+**Kết quả đo lại (setting Phase 1), toàn hệ thống cùng lúc:** bật bulkhead → xem tài khoản, nạp/rút/chuyển tăng 35–50% so với tắt; p95 xem danh sách giảm một nửa. Đổi lại login thành công giảm từ 27,5 xuống 15 lần/giây. Chi tiết: [02-ket-qua-do.md](../02-ket-qua-do.md#4-toàn-hệ-thống-cùng-lúc-phần-b).
 
 ## Vấn đề
 
@@ -56,20 +58,20 @@ export class AuthCapacityExceededError extends AppError {
 | Biến | Mặc định | Ý nghĩa |
 | :--- | :---: | :--- |
 | `BCRYPT_MAX_CONCURRENT` | 2 | Số phép bcrypt cùng lúc, mỗi tiến trình. `0` = tắt |
-| `BCRYPT_MAX_QUEUE` | 4 (PR để 0, đổi sau đo lại) | Chỗ trong hàng đợi. `0` = không chờ, hết chỗ là `503` |
+| `BCRYPT_MAX_QUEUE` | 4 (ban đầu 0, đổi sau khi đo lại) | Chỗ trong hàng đợi. `0` = không chờ, hết chỗ là `503` |
 | `BCRYPT_QUEUE_TIMEOUT_MS` | 500 | Chờ quá mức này → `503` |
 
 **Test:** 3 unit test mới trong `bcrypt-password-hasher.spec.ts` (giới hạn chung cho hash và compare; trao chỗ đúng thứ tự; loại request quá hạn).
 
-**Kịch bản đo** `test/performance/kaggle-all-services.js` cũng từ PR này — dùng làm phần B của [bộ đo chung](../01-cach-do.md).
+**Kịch bản đo** `test/performance/kaggle-all-services.js` viết cùng cải tiến này — dùng làm phần B của [bộ đo chung](../01-cach-do.md).
 
-**Sửa khi gộp** (`cb84274`): 2 integration test tạo hasher với `{ bcryptRounds: 4 }`, thiếu 3 biến mới → mọi phép băm trả `503`. Đã truyền đủ, tắt bulkhead trong test.
+**Hoàn thiện** (`cb84274`): 2 integration test tạo hasher với `{ bcryptRounds: 4 }`, thiếu 3 biến mới → mọi phép băm trả `503`. Đã truyền đủ, tắt bulkhead trong test.
 
-## Đo của người làm
+## Đo ban đầu (chọn N)
 
-72 VU, 9 endpoint song song, 16 IP nguồn, Kaggle 4 vCPU. 3 lần × (10 s làm nóng + 60 s đo). Rate limit tắt. Notebook: [phase2-bulkhead-load-test.ipynb](../notebooks/phase2-bulkhead-load-test.ipynb).
+72 VU, 9 endpoint song song, 16 IP nguồn, Kaggle 4 vCPU. 3 lần × (10 s làm nóng + 60 s đo). Rate limit tắt. Notebook: [do-bulkhead-ban-dau.ipynb](../notebooks/do-bulkhead-ban-dau.ipynb).
 
-> Đo trên code còn bcrypt 12 (trước khi gộp PR #3). Sau gộp bcrypt nhanh gấp ~4 → mức N tối ưu có thể khác. Đo lại: [02-ket-qua-do.md](../02-ket-qua-do.md).
+> Đo khi code còn bcrypt 12 (trước cải tiến [01](01-bcrypt-rounds.md)). Sau khi hạ còn 10 vòng, bcrypt nhanh gấp ~4 → mức N tối ưu có thể khác. Đo lại: [02-ket-qua-do.md](../02-ket-qua-do.md).
 
 Hàng đợi khi bật: 4 chỗ, chờ tối đa 500 ms. p95 tính trên request thành công.
 
@@ -92,7 +94,7 @@ Hàng đợi khi bật: 4 chỗ, chờ tối đa 500 ms. p95 tính trên request
 ## Đánh đổi, còn thiếu
 
 - **Mặc định từ chối nhiều.** Giới hạn 2, không hàng đợi → người thứ 3 đăng nhập cùng lúc nhận `503`. Đo lại: 5 VU chỉ đăng nhập → 43% bị `503`.
-- ~~Mặc định khác khuyến nghị~~ → đo lại sau khi gộp ([02 §5](../02-ket-qua-do.md#5-chốt-mặc-định-bulkhead)): hàng đợi 4 hơn hàng đợi 0 ở mọi chức năng (tổng +3,9%, login +10%, 503 −17%). Đã đổi mặc định `BCRYPT_MAX_QUEUE` 0 → 4.
+- ~~Mặc định khác khuyến nghị~~ → đo lại toàn bộ ([02 §5](../02-ket-qua-do.md#5-chốt-mặc-định-bulkhead)): hàng đợi 4 hơn hàng đợi 0 ở mọi chức năng (tổng +3,9%, login +10%, 503 −17%). Đã đổi mặc định `BCRYPT_MAX_QUEUE` 0 → 4.
 - **Chỉ có đăng nhập thì bulkhead thiệt.** Đỉnh login 22/s khi bật, 43/s khi tắt.
-- ~~`503` chưa có `Retry-After`~~ → đợt 2 trả `Retry-After: 1` ([09](09-header-va-body.md)).
+- ~~`503` chưa có `Retry-After`~~ → đợt 2 trả `Retry-After: 1` ([06](06-header-va-body.md)).
 - Giới hạn theo từng tiến trình: 3 instance → tổng 3 × N.

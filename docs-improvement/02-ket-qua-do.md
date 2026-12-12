@@ -18,7 +18,7 @@ Phiên bản đo:
 | Tên | Commit | Ghi chú |
 | :--- | :--- | :--- |
 | Bản gốc | `c347c92` | Code y hệt bản Phase 1 đã đo |
-| Đợt 1 | `426620d` | Gộp PR #1–#5, #7 |
+| Đợt 1 | `426620d` | bcrypt 10 vòng, pool 15, gộp SQL chuyển tiền, bulkhead, idempotency chuyển tiền |
 | Đợt 2 | `e8c0e9a` | Thêm bảo mật + idempotency nạp/rút. Tắt giới hạn theo IP khi đo (lý do ở [01](01-cach-do.md)) |
 | Đợt 2, tắt bulkhead | `e8c0e9a` | `BCRYPT_MAX_CONCURRENT=0`, chỉ đo login |
 
@@ -72,7 +72,7 @@ Lệch tối đa 2,4% → setting dựng đúng. Các so sánh dưới đây dù
 | 20 | 11,1/s, p95 1.813 ms | 22,0/s, 87% bị 503 | 41,3/s, p95 460 ms |
 | 100 | 11,3/s, p95 8.822 ms | 17,7/s, 97% bị 503 | 43,0/s, p95 2.348 ms |
 
-- bcrypt 12 → 10 vòng (PR #3) là nguồn chính: 1 VU nhanh 2,2 lần, đỉnh gấp 3,8 lần khi tắt bulkhead.
+- bcrypt 12 → 10 vòng ([01](cai-tien/01-bcrypt-rounds.md)) là nguồn chính: 1 VU nhanh 2,2 lần, đỉnh gấp 3,8 lần khi tắt bulkhead.
 - Bulkhead chặn ở 2 phép cùng lúc → đỉnh chỉ còn ≈22/s, phần dư trả 503 ngay. p95 của bản có bulkhead thấp vì request bị từ chối trả về nhanh, không có nghĩa là phục vụ được nhiều hơn.
 - k6 là vòng kín: VU bị 503 chờ 0,1 s rồi gửi lại, nên tỉ lệ 503 cao hơn thực tế. Client thật đọc `Retry-After: 1` sẽ gửi lại thưa hơn.
 
@@ -84,7 +84,7 @@ Lệch tối đa 2,4% → setting dựng đúng. Các so sánh dưới đây dù
 | :--- | :--- |
 | list | Không đổi. Đỉnh bị chặn bởi 1 luồng Node |
 | debit | Không đổi. Mọi request khoá cùng 1 dòng → xếp hàng ở PostgreSQL, CPU còn dư |
-| transfer | 1 VU: p95 26,6 → 20,2 ms (−24%) nhờ gộp SQL (PR #2). 20 VU: p95 64,8 → 97,2 ms (+50%), RPS 144 → 135. Chưa rõ nguyên nhân; nghi pool 15 kết nối làm tăng tranh chấp CPU khi API đã kín 1 lõi |
+| transfer | 1 VU: p95 26,6 → 20,2 ms (−24%) nhờ gộp SQL ([03](cai-tien/03-chuyen-tien-gop-sql.md)). 20 VU: p95 64,8 → 97,2 ms (+50%), RPS 144 → 135. Chưa rõ nguyên nhân; nghi pool 15 kết nối làm tăng tranh chấp CPU khi API đã kín 1 lõi |
 | transfer_hot | Đỉnh +5%. 20 VU: p50 212 → 61 ms nhưng p95 277 → 668 ms: đa số nhanh hơn, phần đuôi chậm hơn |
 
 ### Đợt 2 có làm chậm không
@@ -93,7 +93,7 @@ So đợt 2 với đợt 1, cùng mức VU: list, debit, transfer, login lệch 
 
 ## 4. Toàn hệ thống cùng lúc (phần B)
 
-10 chức năng chạy song song, 72 VU, script của PR #5.
+10 chức năng chạy song song, 72 VU.
 
 ![Toàn hệ thống](images/ket-qua-toan-he-thong.png)
 
@@ -149,4 +149,4 @@ Khi chỉ có đăng nhập (phần A), bulkhead vẫn làm giảm login thành 
 | Đúng tiền | Đúng ở mọi lượt, kể cả 20 lệnh rút song song |
 | Đợt 2 không làm chậm | Đúng, lệch trong ±5% |
 
-Giới hạn còn lại: list và transfer bị chặn ở 1 luồng Node (CPU ≈100% trong khi máy có 4 lõi). Muốn tăng đỉnh phải chạy nhiều tiến trình API (Node cluster hoặc nhiều instance), kéo theo cần đếm giới hạn và bulkhead dùng chung (hạng 12 trong [thứ tự ưu tiên](03-thu-tu-uu-tien.md)).
+Giới hạn còn lại: list và transfer bị chặn ở 1 luồng Node (CPU ≈100% trong khi máy có 4 lõi). Muốn tăng đỉnh phải chạy nhiều tiến trình API (Node cluster hoặc nhiều instance), kéo theo cần đếm giới hạn và bulkhead dùng chung ([hướng phát triển](03-huong-phat-trien.md)).

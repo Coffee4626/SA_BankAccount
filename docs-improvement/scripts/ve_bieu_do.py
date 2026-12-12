@@ -23,17 +23,17 @@ OUT.mkdir(parents=True, exist_ok=True)
 # và một kiểu điểm, để không phụ thuộc màu sắc.
 STYLE = {
     "baseline": {"color": "#257de0", "marker": "o", "label": "Bản gốc (c347c92)"},
-    "improved": {"color": "#f47230", "marker": "s", "label": "Đợt 1 (gộp PR)"},
+    "improved": {"color": "#f47230", "marker": "s", "label": "Đợt 1 (tốc độ, chịu tải)"},
     "improved-v2": {"color": "#ee7fac", "marker": "D", "label": "Đợt 2 (bảo mật + idempotency)"},
     "improved-no-bulkhead": {"color": "#00b894", "marker": "^", "label": "Đợt 2, tắt bulkhead"},
     "phase1": {"color": "#8a8a8a", "marker": "x", "label": "Phase 1 (nhóm trước đo)"},
 }
 CONFIG_STYLE = {
     ("baseline", "default"): ("#257de0", "Bản gốc"),
-    ("improved", "bh2-q0"): ("#f47230", "Đợt 1, bulkhead 2 (mặc định)"),
-    ("improved-v2", "bh2-q0"): ("#ee7fac", "Đợt 2, bulkhead 2 (mặc định)"),
+    ("improved", "bh2-q0"): ("#f47230", "Đợt 1, bulkhead 2, không hàng đợi"),
+    ("improved-v2", "bh2-q0"): ("#ee7fac", "Đợt 2, bulkhead 2, không hàng đợi"),
     ("improved-v2", "bh0-q0"): ("#00b894", "Đợt 2, tắt bulkhead"),
-    ("improved-v2", "bh2-q4"): ("#f2a600", "Đợt 2, bulkhead 2 + hàng đợi 4"),
+    ("improved-v2", "bh2-q4"): ("#f2a600", "Đợt 2, bulkhead 2 + hàng đợi 4 (mặc định mới)"),
 }
 TEXT, GRID = "#191919", "#e6e6e6"
 WORKLOAD_TITLE = {

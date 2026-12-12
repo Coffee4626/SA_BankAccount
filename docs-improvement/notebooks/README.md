@@ -1,11 +1,13 @@
 # Notebook đo tải
 
-| Notebook | Của ai | Dùng để |
-| :--- | :--- | :--- |
-| [`improvement-load-test.ipynb`](improvement-load-test.ipynb) | Cả nhóm | Đo bản gốc và bản cải tiến cùng session, đủ phần A, B, C. **Số chính thức lấy từ đây.** |
-| [`phase2-bulkhead-load-test.ipynb`](phase2-bulkhead-load-test.ipynb) | Coffee4626 (PR #5) | Ma trận bulkhead 2/5/10, có/không hàng đợi |
-| `sa-bankaccount-scaling-benchmark` | Wind-ltt06 (PR #1–#4) | **Chưa có trong repo** (nằm trên Kaggle của Wind-ltt06) |
-| [`kaggle-load-test.ipynb`](../../docs/performance/kaggle-load-test.ipynb) | Nhóm trước (Phase 1) | Gốc của setting. Không sửa |
+| Notebook | Dùng để |
+| :--- | :--- |
+| [`improvement-load-test.ipynb`](improvement-load-test.ipynb) | Đo bản gốc và các bản cải tiến trong cùng session, đủ phần A, B, C. **Số chính thức lấy từ đây.** |
+| [`sa-bankaccount-scaling-benchmark.ipynb`](sa-bankaccount-scaling-benchmark.ipynb) | Đo ban đầu để chọn tham số cho cải tiến [01](../cai-tien/01-bcrypt-rounds.md)–[03](../cai-tien/03-chuyen-tien-gop-sql.md): pool 10–30 và 11–17, 3 phương án SQL chuyển tiền, bcrypt 8–12 vòng, trước/sau trên 6 luồng. Setting riêng ([01-cach-do §6](../01-cach-do.md#6-các-lần-đo-riêng-trước-đây)) |
+| [`do-bulkhead-ban-dau.ipynb`](do-bulkhead-ban-dau.ipynb) | Đo ban đầu để chọn N cho bulkhead: 2/5/10, có/không hàng đợi ([04](../cai-tien/04-bulkhead-dang-nhap.md)) |
+| [`kaggle-load-test.ipynb`](../../docs/performance/kaggle-load-test.ipynb) | Của nhóm làm Phase 1. Gốc của setting. Không sửa |
+
+Output đang lưu trong `sa-bankaccount-scaling-benchmark.ipynb` là một lần chạy khác với lần lấy số cho [báo cáo](../tham-khao/bao-cao-do-scale-ban-dau.md) và các trang 01–03. Với setting chạy vài giây mỗi mức, số giữa các lần lệch nhiều (ví dụ chuyển tiền vào 1 tài khoản ở 100 người: 70 so với 97 RPS), nhưng xu hướng giống nhau: bcrypt 10 vòng ×3,8 login, gộp SQL có lợi khi tranh khoá. Số so sánh chính thức vẫn là [02-ket-qua-do.md](../02-ket-qua-do.md).
 
 ## Chạy `improvement-load-test.ipynb`
 

@@ -1,6 +1,6 @@
 # Báo cáo Tối ưu Hiệu năng và Đánh giá Toàn bộ Hệ thống SA_BankAccount
 
-> **Tài liệu tham khảo, giữ nguyên để lưu lại quá trình.** Báo cáo của Wind-ltt06 (PR #4), đo theo cách riêng: 40 user × 10 triệu VND, mỗi mức tải chỉ chạy vài trăm request trong vài giây, và **cấu hình "After" bật thêm `UV_THREADPOOL_SIZE = 16`** mà code không có. Biến này làm thay đổi số liệu ngoài 3 cải tiến được nêu, nên không dùng các con số ở đây làm kết luận.
+> **Tài liệu tham khảo, giữ nguyên để lưu lại quá trình.** Báo cáo đo ban đầu của nhóm cho 3 cải tiến tốc độ ([01](../cai-tien/01-bcrypt-rounds.md)–[03](../cai-tien/03-chuyen-tien-gop-sql.md)), đo theo cách riêng: 40 user × 10 triệu VND, mỗi mức tải chỉ chạy vài trăm request trong vài giây, và **cấu hình "After" bật thêm `UV_THREADPOOL_SIZE = 16`** mà code không có. Biến này làm thay đổi số liệu ngoài 3 cải tiến được nêu, nên không dùng các con số ở đây làm kết luận.
 > Kết quả so sánh chính thức: [../02-ket-qua-do.md](../02-ket-qua-do.md). Cách đo chung: [../01-cach-do.md](../01-cach-do.md).
 
 Báo cáo trình bày độc lập và chi tiết quá trình phân tích các điểm nghẽn ban đầu, 3 nhóm giải pháp tối ưu đã triển khai trên mã nguồn **SA_BankAccount** (NestJS, Prisma, PostgreSQL), và kết quả đo kiểm thử so sánh **Trước — Sau** trên toàn bộ 6 luồng nghiệp vụ (bao gồm lưu lượng hỗn hợp **Mixed Traffic**) trên môi trường máy chủ độc lập **Kaggle CPU**.

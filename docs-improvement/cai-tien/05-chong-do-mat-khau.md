@@ -1,6 +1,6 @@
-# 07 — Chống dò mật khẩu
+# 05 — Chống dò mật khẩu
 
-**Đợt 2** · commit `23f7d8f` (+ `e903df2` sửa khởi tạo)
+**Mảng:** bảo mật · **Đợt 2** · commit `23f7d8f` (+ `e903df2` sửa khởi tạo)
 
 Gồm 4 thay đổi nhỏ quanh đăng nhập.
 
@@ -55,7 +55,7 @@ this.loginAttempts.reset(normalizedEmail);                 // đúng → xoá b�
 
 ## 3. Băm lại hash bcrypt cũ
 
-**Vấn đề:** tài khoản tạo trước khi hạ bcrypt xuống 10 vòng vẫn giữ hash 12 vòng → đăng nhập chậm hơn email không tồn tại → vẫn đoán được (xem [03](03-bcrypt-rounds.md)).
+**Vấn đề:** tài khoản tạo trước khi hạ bcrypt xuống 10 vòng vẫn giữ hash 12 vòng → đăng nhập chậm hơn email không tồn tại → vẫn đoán được (xem [01](01-bcrypt-rounds.md#hệ-quả-phụ-lộ-email-đã-đăng-ký-và-cách-chặn)).
 
 **Code:** `PasswordHasherPort.needsRehash(hash)`, `UserRepositoryPort.updatePasswordHash(userId, hash)`. Sau khi đăng nhập đúng:
 

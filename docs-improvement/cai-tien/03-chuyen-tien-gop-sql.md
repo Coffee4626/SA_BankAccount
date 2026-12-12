@@ -1,8 +1,12 @@
-# 02 — Chuyển tiền: 4 → 2 câu SQL khi giữ khoá
+# 03 — Chuyển tiền: 4 → 2 câu SQL khi giữ khoá
 
-**Người làm:** Wind-ltt06 · PR #2 · nhánh `perf/transfer-sql-optimization`
+**Mảng:** tốc độ · **Đợt 1**
 
-> Số liệu trang này đo theo setting riêng (40 user × 10 triệu VND, vài trăm request mỗi mức, `UV_THREADPOOL_SIZE=16`, `DB_POOL_MAX=15`, bcrypt 12). Số so sánh chính thức: [02-ket-qua-do.md](../02-ket-qua-do.md).
+**Kết quả đo lại (setting Phase 1):** 1 VU p95 26,6 → 20,2 ms (−24%); chuyển vào 1 tài khoản đỉnh +5%. Ở 20 VU p95 lại tăng (transfer 65 → 97 ms, transfer_hot 277 → 668 ms), chưa rõ nguyên nhân, xếp đầu [hướng phát triển](../03-huong-phat-trien.md). Chi tiết: [02-ket-qua-do.md](../02-ket-qua-do.md#list-debit-transfer).
+
+> Notebook: [sa-bankaccount-scaling-benchmark.ipynb](../notebooks/sa-bankaccount-scaling-benchmark.ipynb).
+>
+> Các bảng dưới là lần đo ban đầu để chọn phương án, setting riêng (40 user × 10 triệu VND, vài trăm request mỗi mức, `UV_THREADPOOL_SIZE=16`, `DB_POOL_MAX=15`, bcrypt 12). Số so sánh chính thức: [02-ket-qua-do.md](../02-ket-qua-do.md).
 
 ## Vấn đề
 
@@ -70,7 +74,7 @@ const [firstAccount, secondAccount] = await ctx.accounts.lockPairForUpdate(first
 await ctx.transactions.createMany(entries);
 ```
 
-**Sửa khi gộp nhánh** (`bc57894`): PR gốc để 2 hàm là tuỳ chọn (`?`) kèm nhánh chạy kiểu cũ → unit test luôn chạy nhánh cũ. Đã bắt buộc 2 hàm, bỏ nhánh cũ, cài vào `test/helpers/fakes/fake-unit-of-work.ts`.
+**Hoàn thiện** (`bc57894`): bản đầu để 2 hàm là tuỳ chọn (`?`) kèm nhánh chạy kiểu cũ → unit test luôn chạy nhánh cũ. Đã bắt buộc 2 hàm, bỏ nhánh cũ, cài vào `test/helpers/fakes/fake-unit-of-work.ts`.
 
 ## Đo
 
@@ -113,4 +117,4 @@ No Contention (RPS / p95 ms):
 - Mức 25: PA 2 nhỉnh hơn PA 3 1,2 RPS — trong sai số đo.
 - Một tài khoản vẫn có trần tự nhiên (~100 giao dịch/giây ở môi trường này) vì các lệnh vào cùng tài khoản phải chạy lần lượt.
 
-**Chọn PA 3.** Test sau khi gộp nhánh: 178/178 unit, 46/46 integration, 8/8 e2e.
+**Chọn PA 3.**

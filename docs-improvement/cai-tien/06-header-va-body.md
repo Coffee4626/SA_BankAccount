@@ -1,6 +1,6 @@
-# 09 — Header bảo mật, giới hạn body, `Retry-After`, kiểm tra cấu hình
+# 06 — Header bảo mật, giới hạn body, `Retry-After`, kiểm tra cấu hình
 
-**Đợt 2** · commit `8929a7e`, `98487e4`, `23f7d8f`
+**Mảng:** bảo mật, cấu hình · **Đợt 2** · commit `8929a7e`, `98487e4`, `23f7d8f`
 
 ## 1. Header bảo mật (helmet)
 
