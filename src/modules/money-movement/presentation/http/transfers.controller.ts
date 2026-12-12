@@ -13,6 +13,8 @@ import { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags, ApiHeader } from '@nestjs/swagger';
 import { CurrentUser } from '../../../../common/security/decorators';
 import { AccessTokenPayload } from '../../../../common/security/ports';
+import { RequestMetadata } from '../../../../common/http/decorators';
+import type { RequestMeta } from '../../../../common/audit';
 import { TransferMoneyDto } from './dto/transfer-money.dto';
 import { TransferMoneyUseCase } from '../../application/use-cases/transfer-money.use-case';
 
@@ -45,6 +47,7 @@ export class TransfersController {
     @CurrentUser() user: AccessTokenPayload,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) res: Response,
+    @RequestMetadata() meta: RequestMeta,
   ) {
     if (!idempotencyKey || idempotencyKey.trim().length < 16 || idempotencyKey.trim().length > 128) {
       throw new BadRequestException('Idempotency-Key header must be between 16 and 128 characters');
@@ -57,6 +60,7 @@ export class TransfersController {
       description: dto.description,
       initiatedByUserId: user.sub,
       idempotencyKey: idempotencyKey.trim(),
+      meta,
     });
 
     if (result.isReplay) {

@@ -18,6 +18,8 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags, ApiParam, ApiHeader 
 import { Paginated } from '../../../../common/http/interceptors/response-envelope.interceptor';
 import { CurrentUser } from '../../../../common/security/decorators';
 import { AccessTokenPayload } from '../../../../common/security/ports';
+import { RequestMetadata } from '../../../../common/http/decorators';
+import type { RequestMeta } from '../../../../common/audit';
 import { CreateTransactionDto, TransactionTypeDto } from './dto/create-transaction.dto';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto';
 import { DepositMoneyUseCase } from '../../application/use-cases/deposit-money.use-case';
@@ -57,6 +59,7 @@ export class TransactionController {
     @CurrentUser() user: AccessTokenPayload,
     @Headers('idempotency-key') rawKey: string | undefined,
     @Res({ passthrough: true }) res: Response,
+    @RequestMetadata() meta: RequestMeta,
   ) {
     const idempotencyKey = rawKey?.trim();
     if (rawKey !== undefined && (!idempotencyKey || idempotencyKey.length < 16 || idempotencyKey.length > 128)) {
@@ -68,6 +71,7 @@ export class TransactionController {
       amount: dto.amount,
       description: dto.description,
       idempotencyKey,
+      meta,
     };
     const result = dto.type === TransactionTypeDto.CREDIT
       ? await this.depositMoneyUseCase.execute(command)

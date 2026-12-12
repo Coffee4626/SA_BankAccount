@@ -10,6 +10,8 @@ import {
   TransferRecord,
   UnitOfWorkPort,
 } from "../../application/ports/unit-of-work.port";
+import { AuditEntryInput } from "../../application/ports/audit-log.port";
+import { toAuditLogRow } from "./audit-log.mapper";
 
 
 type PrismaTx = Prisma.TransactionClient;
@@ -224,6 +226,12 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
             },
           });
           return toTransferRecord(record);
+        },
+      },
+
+      audit: {
+        record: async (entry: AuditEntryInput): Promise<void> => {
+          await tx.auditLog.create({ data: toAuditLogRow(entry) });
         },
       },
     };

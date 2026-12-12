@@ -1,3 +1,5 @@
+import { AuditEntryInput } from "./audit-log.port";
+
 export const UNIT_OF_WORK = Symbol("UNIT_OF_WORK");
 
 export type TransactionType = "CREDIT" | "DEBIT";
@@ -106,6 +108,11 @@ export interface MoneyMovementTransactionContext {
     ): Promise<TransferRecord | null>;
 
     create(input: CreateTransferInput): Promise<TransferRecord>;
+  };
+
+  /** Ghi nhật ký trong cùng transaction: tiền đổi thì chắc chắn có dòng nhật ký, và ngược lại. */
+  audit: {
+    record(entry: AuditEntryInput): Promise<void>;
   };
 }
 

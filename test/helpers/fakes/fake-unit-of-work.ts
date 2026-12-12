@@ -5,15 +5,19 @@ import {
   TransferRecord,
   TransactionEntryRecord  
 } from '../../../src/modules/money-movement/application/ports/unit-of-work.port';
+import { AuditEntryInput } from '../../../src/modules/money-movement/application/ports/audit-log.port';
 
 export class FakeUnitOfWork implements UnitOfWorkPort {
     public accountsDb = new Map<string, AccountSnapshot>();
     public transfersDb = new Map<string, TransferRecord>();
     public transactionsDb = new Map<string, TransactionEntryRecord>();
+    /** Nhật ký ghi trong transaction. Bị xoá nếu work ném lỗi (giống rollback). */
+    public auditDb: AuditEntryInput[] = [];
 
     async execute<T>(
         work: (ctx: MoneyMovementTransactionContext) => Promise<T>
     ): Promise<T> {
+      const pendingAudit: AuditEntryInput[] = [];
       const ctx: MoneyMovementTransactionContext = {
         accounts: {
           lockForUpdate: async (accountId) => {
@@ -86,9 +90,16 @@ export class FakeUnitOfWork implements UnitOfWorkPort {
             this.transfersDb.set(record.id, record);
             return record;
           }
+        },
+        audit: {
+          record: async (entry) => {
+            pendingAudit.push(entry);
+          }
         }
       }
 
-      return await work(ctx);
+      const result = await work(ctx);
+      this.auditDb.push(...pendingAudit);
+      return result;
     }
 }
