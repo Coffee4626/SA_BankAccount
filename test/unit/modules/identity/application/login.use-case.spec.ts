@@ -5,6 +5,8 @@ import { TokenServicePort } from '@src/common/security/ports/token-service.port'
 import { User } from '@src/modules/identity/domain/entities/user.entity';
 import { InvalidCredentialsError, TooManyLoginAttemptsError } from '@src/modules/identity/domain/errors/identity.errors';
 import { InMemoryLoginAttempts } from '@src/modules/identity/infrastructure/security/in-memory-login-attempts';
+import { SessionIssuer } from '@src/modules/identity/application/use-cases/session-issuer';
+import { SessionRepositoryPort } from '@src/modules/identity/application/ports/session.repository.port';
 
 describe('LoginUseCase', () => {
   let useCase: LoginUseCase;
@@ -31,7 +33,8 @@ describe('LoginUseCase', () => {
     };
     clock = 1_000_000;
     attempts = new InMemoryLoginAttempts({ loginMaxFailures: 3, loginLockSeconds: 60 }, () => clock);
-    useCase = new LoginUseCase(mockUserRepo, mockPasswordHasher, mockTokenService, attempts);
+    const sessions = { create: jest.fn().mockResolvedValue('sess-1') } as unknown as SessionRepositoryPort;
+    useCase = new LoginUseCase(mockUserRepo, mockPasswordHasher, new SessionIssuer(sessions, mockTokenService, 7), attempts);
   });
 
   const makeUser = () => new User('user-123', 'test@example.com', 'Nguyen Van A', 'hashed_password', new Date(), new Date());
@@ -111,9 +114,11 @@ describe('LoginUseCase', () => {
       'Password123!',
       'hashed_password',
     );
-    expect(mockTokenService.signAccessToken).toHaveBeenCalledWith('user-123');
+    expect(mockTokenService.signAccessToken).toHaveBeenCalledWith('user-123', 'sess-1');
     expect(result).toEqual({
       accessToken: 'jwt.token.here',
+      refreshToken: expect.any(String),
+      refreshTokenExpiresAt: expect.any(Date),
       user: {
         id: 'user-123',
         email: 'test@example.com',
