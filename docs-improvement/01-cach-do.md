@@ -78,7 +78,7 @@ Kịch bản của PR #5 ([`kaggle-all-services.js`](../test/performance/kaggle-
 | open_account, close_account | 1 mỗi loại |
 
 Mục đích: xem các chức năng giành CPU của nhau. Thêm so với PR #5: đo CPU API.
-Đợt 1 và đợt 2 chạy 3 cấu hình bulkhead: `2 / không hàng đợi` (mặc định), `tắt`, `2 / hàng đợi 4`.
+Đợt 1 và đợt 2 chạy 3 cấu hình bulkhead: `2 / không hàng đợi` (mặc định lúc đo), `tắt`, `2 / hàng đợi 4` (mặc định mới sau đo).
 
 ### Rút vượt số dư
 
