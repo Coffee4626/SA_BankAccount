@@ -18,7 +18,7 @@ So bản gốc (`c347c92`) với bản hiện tại, đo cùng setting Phase 1, 
 | Toàn hệ thống: p95 xem danh sách tài khoản | 365 ms | 108 ms | **−70%** |
 | Toàn hệ thống: nạp + rút + chuyển mỗi giây | 21,9 | 25,8 | +18% |
 | Sai lệch số dư sau khi đo | 0 | 0 | |
-| Điểm bảo mật đã cải thiện | — | 8 | Xem §3.3 |
+| Điểm bảo mật đã cải thiện | — | 10 | Xem §3.3 |
 | Lỗi nghiệp vụ có thể làm sai tiền đã chặn | — | 3 | Xem §3.4 |
 
 ![Toàn hệ thống cùng lúc](images/ket-qua-toan-he-thong.png)
@@ -41,6 +41,8 @@ Trước khi so, nhóm kiểm tra setting: bản gốc đo lại chỉ lệch s�
 | 10 | Cùng `Idempotency-Key`, khác số tiền → trả `200` với lệnh cũ | Client tưởng lệnh mới đã chuyển | [07](cai-tien/07-idempotency-chuyen-tien.md) |
 | 11 | Số tiền đọc từ DB là `Decimal` dù khai báo `string` | So sánh số tiền sai, 1 integration test fail sẵn | [07](cai-tien/07-idempotency-chuyen-tien.md) |
 | 12 | Nạp/rút không có `Idempotency-Key` | Mạng rớt, client gửi lại → nạp/rút hai lần | [08](cai-tien/08-idempotency-nap-rut.md) |
+| 13 | Không ghi lại ai nạp/rút/chuyển, từ IP nào, kể cả request bị từ chối | Có tranh chấp hoặc tài khoản bị chiếm thì không truy được | [09](cai-tien/09-nhat-ky-kiem-toan.md) |
+| 14 | Access token sống 60 phút, không có đăng xuất, không thu hồi được | Token lộ là dùng được đến hết hạn | [10](cai-tien/10-refresh-token.md) |
 
 ## 3. Các cải tiến theo mảng
 
@@ -81,8 +83,18 @@ await ctx.transactions.createMany(entries);                                     
 | [06](cai-tien/06-header-va-body.md) | Header bảo mật, bỏ `X-Powered-By` | `helmet` trong `main.ts` | E2e |
 | [06](cai-tien/06-header-va-body.md) | Body tối đa 16 KB, quá thì `413` thay vì `500` | `useBodyParser`, filter lỗi | E2e |
 | [06](cai-tien/06-header-va-body.md) | `Retry-After` cho `429`, `503`; kiểm `DB_POOL_MAX` lúc khởi động | `GlobalExceptionFilter`, `env.schema.ts` | Unit |
+| [09](cai-tien/09-nhat-ky-kiem-toan.md) | Nhật ký kiểm toán cho nạp/rút/chuyển: ai, tài khoản, số tiền, kết quả, IP. Chỉ thêm, DB chặn sửa/xoá | `audit_logs`, `ctx.audit.record`, `@RequestMetadata()` | Unit, integration, e2e |
+| [10](cai-tien/10-refresh-token.md) | Access token 15 phút + refresh token dùng 1 lần; đăng xuất chặn token ngay; dùng lại token cũ → thu hồi cả phiên | `auth_sessions`, `refresh_tokens`, `RefreshSessionUseCase`, `LogoutUseCase` | Unit, integration, e2e |
 
-Đo lại cho thấy đợt bảo mật không làm hệ thống chậm đi: lệch ±5% so với trước đó.
+Đo lại cho thấy đợt 2 không làm hệ thống chậm đi: lệch ±5% so với trước đó.
+
+Ví dụ — tiền đổi thì chắc chắn có dòng nhật ký, vì dòng nhật ký ghi trong cùng transaction:
+
+```ts
+await ctx.accounts.updateBalance(account.id, newBalance);
+const transaction = await ctx.transactions.create({ ... });
+await ctx.audit.record({ ...entry, outcome: 'SUCCEEDED', referenceId: transaction.id });   // rollback thì mất cả ba
+```
 
 ### 3.4 Nghiệp vụ, đúng tiền
 
@@ -113,6 +125,7 @@ Cột mới cần migration: `20261211230000_add_transaction_idempotency_key` (c
 | 5 | **Đợt 2:** cải tiến [05](cai-tien/05-chong-do-mat-khau.md), [06](cai-tien/06-header-va-body.md), [08](cai-tien/08-idempotency-nap-rut.md) | Test e2e bắt thêm lỗi khởi tạo `InMemoryLoginAttempts`, body lớn trả `500` |
 | 6 | Đo lại bản gốc, đợt 1, đợt 2 trong cùng session Kaggle, setting Phase 1 | Số ở §1, chi tiết ở [02](02-ket-qua-do.md) |
 | 7 | Chốt mặc định bulkhead từ số đo | Hàng đợi 0 → 4 |
+| 8 | **Đợt 3:** làm việc bảo mật còn lại trong danh sách xếp hạng: [09](cai-tien/09-nhat-ky-kiem-toan.md), [10](cai-tien/10-refresh-token.md) | Test bắt lỗi mock `createParamDecorator` sai, `TRUNCATE users` trong notebook đo hỏng khi có khoá ngoại mới |
 
 ## 5. Cách đo
 
@@ -155,14 +168,17 @@ Từng chức năng, mức cao nhất (request thành công/giây):
 
 ## 7. Kiểm thử
 
-| Bộ test | Bản gốc | Đợt 1 | Hiện tại |
-| :--- | :---: | :---: | :---: |
-| Unit | 172/172 | 178/178 | **202/202** |
-| Integration (PostgreSQL 15 thật) | 45/46 | 46/46 | **47/47** |
-| E2E HTTP | 6/6 | 8/8 | **11/11** |
-| Swagger contract | đạt | đạt | **đạt** |
+| Bộ test | Bản gốc | Đợt 1 | Đợt 2 | Hiện tại (đợt 3) |
+| :--- | :---: | :---: | :---: | :---: |
+| Unit | 172/172 | 178/178 | 202/202 | **232/232** |
+| Integration (PostgreSQL 15 thật) | 45/46 | 46/46 | 47/47 | **54/54** |
+| E2E HTTP | 6/6 | 8/8 | 11/11 | **14/14** |
+| Swagger contract | đạt | đạt | đạt | **đạt** (12 route) |
 
-Test mới kiểm: khoá sau nhiều lần sai, `429` + `Retry-After`, JWT sai thuật toán, header bảo mật, `413`, idempotency nạp/rút (cả 5 request đồng thời trên PostgreSQL thật), bulkhead trao chỗ đúng thứ tự.
+Test mới kiểm:
+
+- Đợt 2: khoá sau nhiều lần sai, `429` + `Retry-After`, JWT sai thuật toán, header bảo mật, `413`, idempotency nạp/rút (cả 5 request đồng thời trên PostgreSQL thật), bulkhead trao chỗ đúng thứ tự.
+- Đợt 3: mỗi lệnh chuyển đồng thời có đúng 1 dòng nhật ký, DB chặn sửa nhật ký, 2 request refresh cùng token chỉ 1 thành công, đăng xuất chặn access token ngay.
 
 ## 8. Hướng phát triển tiếp theo
 
@@ -171,12 +187,12 @@ Chi tiết và lý do xếp: [03-huong-phat-trien.md](03-huong-phat-trien.md).
 | Thứ tự | Việc | Mảng |
 | :---: | :--- | :--- |
 | 1 | Tìm nguyên nhân p95 chuyển tiền tăng ở 20 VU | Tốc độ |
-| 2 | Refresh token, thu hồi token | Bảo mật |
-| 3 | Nhật ký kiểm toán cho giao dịch tiền | Bảo mật |
-| 4 | Chạy nhiều tiến trình API để dùng hết 4 lõi | Chịu tải |
-| 5 | Giới hạn, khoá đăng nhập, bulkhead dùng chung qua Redis (cần cho việc 4) | Chịu tải, bảo mật |
-| 6 | Phân trang lịch sử giao dịch bằng con trỏ | Tốc độ |
-| 7 | PgBouncer khi chạy quá 6 instance | Chịu tải |
+| 2 | Chạy nhiều tiến trình API để dùng hết 4 lõi | Chịu tải |
+| 3 | Giới hạn, khoá đăng nhập, bulkhead, danh sách phiên thu hồi dùng chung qua Redis (cần cho việc 2) | Chịu tải, bảo mật |
+| 4 | Phân trang lịch sử giao dịch bằng con trỏ | Tốc độ |
+| 5 | PgBouncer khi chạy quá 6 instance | Chịu tải |
+
+Refresh token và nhật ký kiểm toán (trước là việc 2, 3) đã làm ở đợt 3.
 
 ## 9. Thư mục
 
@@ -191,7 +207,7 @@ docs-improvement/
 ├── cai-tien/                 mỗi cải tiến một trang: vấn đề, code trước/sau, kết quả
 │   ├── 01–03                 tốc độ
 │   ├── 04                    chịu tải
-│   ├── 05–06                 bảo mật
+│   ├── 05–06, 09–10          bảo mật
 │   └── 07–08                 nghiệp vụ
 ├── ket-qua/                  số liệu tải từ Kaggle
 ├── images/                   biểu đồ
