@@ -44,7 +44,7 @@ const replay = await findCashReplay(ctx, account.id, command.idempotencyKey, {
 });
 if (replay) return { transaction: replay, isReplay: true };
 ...
-const transaction = await ctx.transactions.create({ ..., idempotencyKey: command.idempotencyKey ?? null });
+const transaction = await ctx.ledger.recordCash({ entry: { ..., idempotencyKey: command.idempotencyKey ?? null }, audit: entry });
 return { transaction, isReplay: false };
 ```
 

@@ -76,6 +76,8 @@ await ctx.transactions.createMany(entries);
 
 **Hoàn thiện** (`bc57894`): bản đầu để 2 hàm là tuỳ chọn (`?`) kèm nhánh chạy kiểu cũ → unit test luôn chạy nhánh cũ. Đã bắt buộc 2 hàm, bỏ nhánh cũ, cài vào `test/helpers/fakes/fake-unit-of-work.ts`.
 
+**Sau đợt 3** (`3348914`): gộp tiếp. 2 câu cập nhật số dư, lệnh chuyển, 2 dòng sổ cái và nhật ký kiểm toán ghi trong **1 câu** (`ctx.ledger.recordTransfer`), thay cho `updateBalance` ×2, `transfers.create`, `createMany`. Xem [09](09-nhat-ky-kiem-toan.md).
+
 ## Đo
 
 3 phương án: PA 1 gốc (4 câu), PA 2 chỉ gộp `INSERT` (3 câu), PA 3 gộp cả hai (2 câu).

@@ -83,17 +83,18 @@ await ctx.transactions.createMany(entries);                                     
 | [06](cai-tien/06-header-va-body.md) | Header bảo mật, bỏ `X-Powered-By` | `helmet` trong `main.ts` | E2e |
 | [06](cai-tien/06-header-va-body.md) | Body tối đa 16 KB, quá thì `413` thay vì `500` | `useBodyParser`, filter lỗi | E2e |
 | [06](cai-tien/06-header-va-body.md) | `Retry-After` cho `429`, `503`; kiểm `DB_POOL_MAX` lúc khởi động | `GlobalExceptionFilter`, `env.schema.ts` | Unit |
-| [09](cai-tien/09-nhat-ky-kiem-toan.md) | Nhật ký kiểm toán cho nạp/rút/chuyển: ai, tài khoản, số tiền, kết quả, IP. Chỉ thêm, DB chặn sửa/xoá | `audit_logs`, `ctx.audit.record`, `@RequestMetadata()` | Unit, integration, e2e |
+| [09](cai-tien/09-nhat-ky-kiem-toan.md) | Nhật ký kiểm toán cho nạp/rút/chuyển: ai, tài khoản, số tiền, kết quả, IP. Chỉ thêm, DB chặn sửa/xoá | `audit_logs`, `ctx.ledger.recordCash/recordTransfer`, `@RequestMetadata()` | Unit, integration, e2e |
 | [10](cai-tien/10-refresh-token.md) | Access token 15 phút + refresh token dùng 1 lần; đăng xuất chặn token ngay; dùng lại token cũ → thu hồi cả phiên | `auth_sessions`, `refresh_tokens`, `RefreshSessionUseCase`, `LogoutUseCase` | Unit, integration, e2e |
 
 Đo lại cho thấy đợt 2 không làm hệ thống chậm đi: lệch ±5% so với trước đó.
 
-Ví dụ — tiền đổi thì chắc chắn có dòng nhật ký, vì dòng nhật ký ghi trong cùng transaction:
+Ví dụ — tiền đổi thì chắc chắn có dòng nhật ký: số dư, sổ cái, nhật ký ghi trong **1 câu SQL** (CTE), không tách rời được và giữ khoá ngắn nhất:
 
 ```ts
-await ctx.accounts.updateBalance(account.id, newBalance);
-const transaction = await ctx.transactions.create({ ... });
-await ctx.audit.record({ ...entry, outcome: 'SUCCEEDED', referenceId: transaction.id });   // rollback thì mất cả ba
+const transaction = await ctx.ledger.recordCash({
+  entry: { accountId, transactionType: 'DEBIT', referenceType: 'CASH_WITHDRAWAL', amount, balanceAfter: newBalance, ... },
+  audit: entry,                 // outcome SUCCEEDED, reference_id = id giao dịch vừa ghi
+});
 ```
 
 ### 3.4 Nghiệp vụ, đúng tiền
