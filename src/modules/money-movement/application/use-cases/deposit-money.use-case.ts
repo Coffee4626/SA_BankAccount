@@ -76,17 +76,19 @@ export class DepositMoneyUseCase {
       }
       const newBalance = newBalanceMoney.toDecimalString();
 
-      await ctx.accounts.updateBalance(account.id, newBalance);
-      const transaction = await ctx.transactions.create({
-        accountId: account.id,
-        transactionType: 'CREDIT',
-        referenceType: 'CASH_DEPOSIT',
-        amount: command.amount,
-        balanceAfter: newBalance,
-        description: command.description ?? null,
-        idempotencyKey: command.idempotencyKey ?? null,
+      // Số dư, sổ cái, nhật ký: 1 câu SQL, giữ khoá ngắn nhất có thể.
+      const transaction = await ctx.ledger.recordCash({
+        entry: {
+          accountId: account.id,
+          transactionType: 'CREDIT',
+          referenceType: 'CASH_DEPOSIT',
+          amount: command.amount,
+          balanceAfter: newBalance,
+          description: command.description ?? null,
+          idempotencyKey: command.idempotencyKey ?? null,
+        },
+        audit: entry,
       });
-      await ctx.audit.record({ ...entry, outcome: 'SUCCEEDED', referenceId: transaction.id });
       return { transaction, isReplay: false };
     });
   }

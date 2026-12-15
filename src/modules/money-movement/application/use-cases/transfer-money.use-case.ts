@@ -128,41 +128,20 @@ export class TransferMoneyUseCase {
       }
       const newDestBalance = newDestBalanceMoney.toDecimalString();
 
-      await ctx.accounts.updateBalance(sourceAccount.id, newSourceBalance);
-      await ctx.accounts.updateBalance(destAccount.id, newDestBalance);
-
-      const transferRecord = await ctx.transfers.create({
-        sourceAccountId: sourceAccount.id,
-        destinationAccountId: destAccount.id,
-        initiatedByUserId: command.initiatedByUserId,
-        amount: command.amount,
-        idempotencyKey: command.idempotencyKey,
-        description: command.description ?? null,
+      // 2 số dư, lệnh chuyển, 2 dòng sổ cái, nhật ký: 1 câu SQL, giữ khoá ngắn nhất có thể.
+      const transferRecord = await ctx.ledger.recordTransfer({
+        transfer: {
+          sourceAccountId: sourceAccount.id,
+          destinationAccountId: destAccount.id,
+          initiatedByUserId: command.initiatedByUserId,
+          amount: command.amount,
+          idempotencyKey: command.idempotencyKey,
+          description: command.description ?? null,
+        },
+        sourceBalanceAfter: newSourceBalance,
+        destinationBalanceAfter: newDestBalance,
+        audit: entry,
       });
-
-      const entries = [
-        {
-          accountId: sourceAccount.id,
-          transferId: transferRecord.id,
-          transactionType: 'DEBIT' as const,
-          referenceType: 'TRANSFER_OUT' as const,
-          amount: command.amount,
-          balanceAfter: newSourceBalance,
-          description: command.description ?? null,
-        },
-        {
-          accountId: destAccount.id,
-          transferId: transferRecord.id,
-          transactionType: 'CREDIT' as const,
-          referenceType: 'TRANSFER_IN' as const,
-          amount: command.amount,
-          balanceAfter: newDestBalance,
-          description: command.description ?? null,
-        },
-      ];
-
-      await ctx.transactions.createMany(entries);
-      await ctx.audit.record({ ...entry, outcome: 'SUCCEEDED', referenceId: transferRecord.id });
       return { transfer: transferRecord, isReplay: false };
     });
   }
