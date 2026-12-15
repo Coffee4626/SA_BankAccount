@@ -11,7 +11,7 @@ import { DepositMoneyUseCase } from '@src/modules/money-movement/application/use
 import { WithdrawMoneyUseCase } from '@src/modules/money-movement/application/use-cases/withdraw-money.use-case';
 import { TransferMoneyUseCase } from '@src/modules/money-movement/application/use-cases/transfer-money.use-case';
 import { GetTransactionHistoryUseCase } from '@src/modules/money-movement/application/use-cases/get-transaction-history.use-case';
-import { AccountNotFoundError, InsufficientFundsError } from '@src/modules/money-movement/domain/errors';
+import { AccountNotFoundError, InsufficientFundsError, InvalidCursorError } from '@src/modules/money-movement/domain/errors';
 
 loadEnv({ quiet: true });
 
@@ -417,4 +417,54 @@ describe('Money Movement Integration Tests (Real Postgres)', () => {
       }),
     ).rejects.toThrow(AccountNotFoundError);
   });
+
+  it('Transaction History: phân trang con trỏ đi hết lịch sử, khớp thứ tự trang thường', async () => {
+    const account = await createTestAccount(defaultUserId, '0');
+    for (const amount of ['1000', '2000', '3000', '4000']) {
+      await depositUseCase.execute({ accountId: account.id, userId: defaultUserId, amount });
+    }
+    await withdrawUseCase.execute({ accountId: account.id, userId: defaultUserId, amount: '500' });
+    // 3 dòng cùng created_at tới micro giây: thứ tự phải phân xử bằng id, không mất/không lặp dòng
+    for (let i = 0; i < 3; i++) {
+      await prisma.$executeRaw`
+        INSERT INTO financial_transactions (id, account_id, transaction_type, reference_type, amount, balance_after, status, created_at)
+        VALUES (${randomUUID()}, ${account.id}, 'CREDIT'::"TransactionType", 'CASH_DEPOSIT'::"ReferenceType", 1, 1, 'COMPLETED'::"TransactionStatus",
+                '2026-01-01 00:00:00.123456+00'::timestamptz)`;
+    }
+
+    const all = await historyUseCase.execute({ accountId: account.id, userId: defaultUserId, page: 1, limit: 100 });
+    expect(all.total).toBe(8);
+    expect(all.nextCursor).toBeNull();
+
+    const walked: string[] = [];
+    let page = await historyUseCase.execute({ accountId: account.id, userId: defaultUserId, page: 1, limit: 3 });
+    expect(page.total).toBe(8);
+    walked.push(...page.items.map((tx) => tx.id));
+    let pages = 1;
+    while (page.nextCursor) {
+      page = await historyUseCase.execute({ accountId: account.id, userId: defaultUserId, page: 1, limit: 3, cursor: page.nextCursor });
+      expect(page.total).toBeNull();
+      expect(page.page).toBeNull();
+      walked.push(...page.items.map((tx) => tx.id));
+      pages++;
+    }
+    expect(pages).toBe(3);
+    expect(walked).toEqual(all.items.map((tx) => tx.id));
+
+    // lọc type cùng con trỏ
+    const debitsFirst = await historyUseCase.execute({ accountId: account.id, userId: defaultUserId, page: 1, limit: 1, type: 'CREDIT' });
+    const debitsNext = await historyUseCase.execute({
+      accountId: account.id, userId: defaultUserId, page: 1, limit: 100, type: 'CREDIT', cursor: debitsFirst.nextCursor!,
+    });
+    expect([...debitsFirst.items, ...debitsNext.items].map((tx) => tx.id))
+      .toEqual(all.items.filter((tx) => tx.transactionType === 'CREDIT').map((tx) => tx.id));
+
+    // con trỏ của tài khoản khác → INVALID_CURSOR
+    const other = await createTestAccount(defaultUserId, '0');
+    const otherHistory = await historyUseCase.execute({ accountId: account.id, userId: defaultUserId, page: 1, limit: 1 });
+    await expect(
+      historyUseCase.execute({ accountId: other.id, userId: defaultUserId, page: 1, limit: 10, cursor: otherHistory.nextCursor! }),
+    ).rejects.toThrow(InvalidCursorError);
+  });
 });
+

@@ -11,6 +11,10 @@ const jwt = require('jsonwebtoken');
 require('dotenv').config({ quiet: true });
 
 const root = resolve(__dirname, '../..');
+// E2E_WORKERS=2 (cần REDIS_URL hoặc TEST_REDIS_URL): chạy cả bộ test trên cluster 2 tiến trình.
+// Cluster chia kết nối luân phiên, nên test khoá đăng nhập, đăng xuất chỉ qua khi trạng thái dùng chung thật.
+const workers = Number(process.env.E2E_WORKERS || 1);
+const redisUrl = process.env.REDIS_URL || process.env.TEST_REDIS_URL;
 const runId = `http-e2e-${randomUUID()}`;
 const secret = `e2e-only-${randomUUID()}`;
 const password = 'E2ePassword123!';
@@ -92,7 +96,8 @@ before(async () => {
     cwd: root, env: { ...process.env, DATABASE_URL: connectionString, NODE_ENV: 'test', PORT: String(port),
       JWT_ACCESS_SECRET: secret, JWT_ACCESS_TTL: '15m', BCRYPT_ROUNDS: '4',
       // Giới hạn theo IP để cao: các test khác cũng gọi /auth từ 127.0.0.1.
-      AUTH_RATE_LIMIT_PER_MINUTE: '1000', LOGIN_MAX_FAILURES: '3', LOGIN_LOCK_SECONDS: '600' },
+      AUTH_RATE_LIMIT_PER_MINUTE: '1000', LOGIN_MAX_FAILURES: '3', LOGIN_LOCK_SECONDS: '600',
+      API_WORKERS: String(workers), ...(workers > 1 ? { REDIS_URL: redisUrl, DB_POOL_MAX: '5' } : {}) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let spawnError;
@@ -112,6 +117,13 @@ before(async () => {
     await new Promise(ok => setTimeout(ok, 150));
   }
   assert.ok(ready, `App did not become ready:\n${startupLogs}`);
+  if (workers > 1) {
+    // Đợi đủ N tiến trình con lắng nghe, rồi mới chạy test (tránh mọi request rơi vào 1 con).
+    while (Date.now() < deadline && (startupLogs.match(/successfully started/g) || []).length < workers) {
+      await new Promise(ok => setTimeout(ok, 150));
+    }
+    assert.equal((startupLogs.match(/successfully started/g) || []).length, workers, startupLogs);
+  }
   alice = await register('alice');
   bob = await register('bob');
 }, { timeout: 100000 });
@@ -159,7 +171,7 @@ test('full lifecycle over HTTP: money, history, close, and replay after close', 
   assert.equal((await http(`/accounts/${a.id}`, { token: alice.token })).data.currentBalance, '150000');
   assert.equal((await http(`/accounts/${b.id}`, { token: bob.token })).data.currentBalance, '250000');
   const history = await http(`/accounts/${a.id}/transactions?page=1&limit=10`, { token: alice.token });
-  assert.deepEqual(history.pagination, { page: 1, limit: 10, total: 4, totalPages: 1 });
+  assert.deepEqual(history.pagination, { page: 1, limit: 10, total: 4, totalPages: 1, nextCursor: null });
   assert.deepEqual(history.data.map(t => t.referenceType).sort(), ['OPENING_DEPOSIT', 'CASH_DEPOSIT', 'CASH_WITHDRAWAL', 'TRANSFER_OUT'].sort());
   const debits = await http(`/accounts/${a.id}/transactions?type=DEBIT`, { token: alice.token });
   assert.equal(debits.data.length, 2);
@@ -371,3 +383,30 @@ test('money requests leave an audit row with outcome, IP, User-Agent and request
   assert.equal(rows[1].request_id, rejected.meta.requestId);
   assert.match(rows[0].ip, /127\.0\.0\.1/);
 });
+
+test('transaction history: cursor pages cover the same rows as offset pages, bad cursor is 400', async () => {
+  const account = await open(alice, '1000');
+  for (const amount of ['10', '20', '30', '40']) {
+    await http(`/accounts/${account.id}/transactions`, {
+      method: 'POST', token: alice.token, status: 201, body: { type: 'CREDIT', amount },
+    });
+  }
+  const all = await http(`/accounts/${account.id}/transactions?limit=100`, { token: alice.token });
+  assert.equal(all.pagination.total, 5);
+  assert.equal(all.pagination.nextCursor, null);
+  const first = await http(`/accounts/${account.id}/transactions?limit=2`, { token: alice.token });
+  assert.equal(first.pagination.total, 5);
+  const ids = first.data.map(tx => tx.id);
+  let cursor = first.pagination.nextCursor;
+  while (cursor) {
+    const page = await http(`/accounts/${account.id}/transactions?limit=2&cursor=${cursor}`, { token: alice.token });
+    assert.deepEqual(Object.keys(page.pagination).sort(), ['limit', 'nextCursor']);
+    ids.push(...page.data.map(tx => tx.id));
+    cursor = page.pagination.nextCursor;
+  }
+  assert.deepEqual(ids, all.data.map(tx => tx.id));
+  await http(`/accounts/${account.id}/transactions?cursor=bad.cursor`, { token: alice.token, status: 400, code: 'VALIDATION_ERROR' });
+  await http(`/accounts/${account.id}/transactions?cursor=${Buffer.from(randomUUID()).toString('base64url')}`,
+    { token: alice.token, status: 400, code: 'INVALID_CURSOR' });
+});
+
