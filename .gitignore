@@ -5,3 +5,5 @@ coverage/
 .claude/
 dist/
 .kilo/
+# macOS
+.DS_Store
