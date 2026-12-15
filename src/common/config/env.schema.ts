@@ -3,6 +3,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -78,7 +79,7 @@ class EnvironmentVariables {
   @Max(2147483647)
   BCRYPT_QUEUE_TIMEOUT_MS: number = 500;
 
-  // Số kết nối PostgreSQL mỗi instance. Nhiều instance: tổng phải <= max_connections - 3.
+  // Số kết nối PostgreSQL mỗi tiến trình. Tổng mọi tiến trình, mọi instance phải <= max_connections - 3.
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -99,6 +100,31 @@ class EnvironmentVariables {
   @IsInt()
   @Min(1)
   LOGIN_LOCK_SECONDS: number = 900;
+
+  // Số tiến trình API (Node cluster). 1 = chạy 1 tiến trình như cũ.
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(32)
+  API_WORKERS: number = 1;
+
+  // Redis dùng chung giữa các tiến trình: giới hạn theo IP, khoá đăng nhập, phiên thu hồi.
+  // Bỏ trống = giữ trong bộ nhớ từng tiến trình (chỉ đúng khi API_WORKERS = 1 và 1 instance).
+  @IsOptional()
+  @Matches(/^rediss?:\/\/\S+$/)
+  REDIS_URL?: string;
+}
+
+/** Ràng buộc giữa nhiều biến, class-validator không diễn tả được. */
+function crossFieldErrors(env: EnvironmentVariables): string[] {
+  const errors: string[] = [];
+  if (env.API_WORKERS > 1 && !env.REDIS_URL) {
+    errors.push("  - REDIS_URL: required when API_WORKERS > 1 (limits and revoked sessions must be shared)");
+  }
+  if (env.API_WORKERS * env.DB_POOL_MAX > 97) {
+    errors.push(`  - DB_POOL_MAX: API_WORKERS × DB_POOL_MAX = ${env.API_WORKERS * env.DB_POOL_MAX} > 97 (PostgreSQL max_connections 100 - 3)`);
+  }
+  return errors;
 }
 
 export function validateEnv(
@@ -109,14 +135,12 @@ export function validateEnv(
   });
   const errors = validateSync(validated, { skipMissingProperties: false });
 
-  if (errors.length > 0) {
-    const message = errors
-      .map(
-        (e) =>
-          `  - ${e.property}: ${Object.values(e.constraints ?? {}).join(", ")}`,
-      )
-      .join("\n");
-    throw new Error(`Invalid environment variables:\n${message}`);
+  const messages = errors.map(
+    (e) => `  - ${e.property}: ${Object.values(e.constraints ?? {}).join(", ")}`,
+  );
+  if (messages.length === 0) messages.push(...crossFieldErrors(validated));
+  if (messages.length > 0) {
+    throw new Error(`Invalid environment variables:\n${messages.join("\n")}`);
   }
 
   return validated;
