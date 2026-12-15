@@ -1,6 +1,6 @@
 # 09 — Nhật ký kiểm toán cho giao dịch tiền
 
-**Mảng:** bảo mật · **Đợt 3** · commit `25b186a`, `a185b58`, `30cb34c`
+**Mảng:** bảo mật · **Đợt 3** · commit `25b186a`, `a185b58`, `30cb34c`; gộp 1 câu SQL `3348914`
 
 ## Vấn đề
 
@@ -56,13 +56,30 @@ CREATE TRIGGER audit_logs_no_update_delete
 async execute(command) {
   const entry = { action: 'CASH_WITHDRAWAL', userId, accountId, amount, idempotencyKey, meta: command.meta };
   try {
-    return await this.run(command, entry);          // bên trong: ctx.audit.record({ ...entry, outcome: 'SUCCEEDED', referenceId })
+    return await this.run(command, entry);          // bên trong: ctx.ledger.recordCash({ entry: ..., audit: entry })
   } catch (error) {
     await recordRejection(this.auditLog, entry, error);   // ngoài transaction, outcome REJECTED + errorCode
     throw error;
   }
 }
 ```
+
+**Ghi tiền + nhật ký trong 1 câu SQL** — `prisma-unit-of-work.ts`, `ledger.recordCash` (chuyển tiền: `recordTransfer`, thêm 2 số dư, lệnh chuyển, 2 dòng sổ cái):
+
+```sql
+WITH account AS (
+  UPDATE bank_accounts SET current_balance = $balance, updated_at = now()
+  WHERE id = $accountId RETURNING id
+), entry AS (
+  INSERT INTO financial_transactions (id, account_id, ...) SELECT $id, account.id, ... FROM account
+  RETURNING *
+), audit AS (
+  INSERT INTO audit_logs (action, outcome, ..., reference_id) SELECT 'CASH_WITHDRAWAL', 'SUCCEEDED', ..., entry.id FROM entry
+)
+SELECT ... FROM entry;
+```
+
+Bản đầu ghi nhật ký bằng câu riêng, sau khi đã khoá tài khoản → khoá giữ lâu hơn 1 lượt gửi/nhận, debit đỉnh −17% ([04 §2](../04-do-bo-sung.md#2-chi-phí-của-đợt-3)). Gộp lại, mỗi lần ghi tiền còn 1 câu sau khi khoá (trước đợt 3: nạp/rút 2 câu, chuyển 4 câu). `id` do app sinh, `updated_at` đặt trong SQL vì `@updatedAt` của Prisma không áp dụng cho câu SQL thô.
 
 **Lấy IP, User-Agent, request id** — decorator mới `@RequestMetadata()` (`common/http/decorators`), controller truyền vào command:
 
