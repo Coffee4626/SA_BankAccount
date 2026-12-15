@@ -51,15 +51,17 @@ services:
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
       JWT_REFRESH_TTL_DAYS: ${JWT_REFRESH_TTL_DAYS:-7}
       BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-10}
-      BCRYPT_MAX_CONCURRENT: ${BCRYPT_MAX_CONCURRENT:-2}
-      BCRYPT_MAX_QUEUE: ${BCRYPT_MAX_QUEUE:-4}
+      # Bulkhead tính riêng từng tiến trình: tổng API_WORKERS × BCRYPT_MAX_CONCURRENT nên ≤ 2 trên máy 4 lõi.
+      BCRYPT_MAX_CONCURRENT: ${BCRYPT_MAX_CONCURRENT:-1}
+      BCRYPT_MAX_QUEUE: ${BCRYPT_MAX_QUEUE:-2}
       BCRYPT_QUEUE_TIMEOUT_MS: ${BCRYPT_QUEUE_TIMEOUT_MS:-500}
       DB_POOL_MAX: ${DB_POOL_MAX:-15}
       AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-60}
       LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
       LOGIN_LOCK_SECONDS: ${LOGIN_LOCK_SECONDS:-900}
       # Số tiến trình API. API_WORKERS × DB_POOL_MAX phải ≤ 97.
-      API_WORKERS: ${API_WORKERS:-4}
+      # 2 tiến trình: đo trên máy 4 lõi chung DB thì tốt hơn 1 và 4 (docs-improvement/02-ket-qua-do.md §4.3).
+      API_WORKERS: ${API_WORKERS:-2}
       REDIS_URL: ${DOCKER_REDIS_URL:-redis://redis:6379}
     ports:
       - "${APP_PORT:-3000}:3000"
