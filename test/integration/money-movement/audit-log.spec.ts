@@ -101,4 +101,33 @@ describe('Nhật ký kiểm toán (Real Postgres)', () => {
     const still = await prisma.auditLog.findUniqueOrThrow({ where: { id: row.id } });
     expect(still.amount?.toString()).toBe('1');
   });
+
+  it('ghi 1 câu SQL đủ cả: số dư, updated_at, 2 dòng sổ cái, lệnh chuyển, nhật ký', async () => {
+    const source = await createAccount('9000');
+    const destination = await createAccount('1000');
+    const before = await prisma.bankAccount.findUniqueOrThrow({ where: { id: source.id } });
+
+    const { transfer: record } = await transfer.execute({
+      sourceAccountId: source.id, destinationAccountNumber: destination.accountNumber,
+      initiatedByUserId: source.userId, amount: '2500', description: 'cte check',
+      idempotencyKey: `audit-cte-${randomUUID()}`, meta,
+    });
+
+    const [src, dst] = await Promise.all([
+      prisma.bankAccount.findUniqueOrThrow({ where: { id: source.id } }),
+      prisma.bankAccount.findUniqueOrThrow({ where: { id: destination.id } }),
+    ]);
+    expect([src.currentBalance.toString(), dst.currentBalance.toString()]).toEqual(['6500', '3500']);
+    expect(src.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    expect(record).toEqual(expect.objectContaining({ amount: '2500', description: 'cte check', status: 'COMPLETED' }));
+
+    const entries = await prisma.financialTransaction.findMany({ where: { transferId: record.id }, orderBy: { transactionType: 'asc' } });
+    expect(entries.map((e) => [e.accountId, e.transactionType, e.referenceType, e.balanceAfter.toString(), e.description])).toEqual([
+      [destination.id, 'CREDIT', 'TRANSFER_IN', '3500', 'cte check'],
+      [source.id, 'DEBIT', 'TRANSFER_OUT', '6500', 'cte check'],
+    ]);
+    const audit = await prisma.auditLog.findMany({ where: { referenceId: record.id } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toEqual(expect.objectContaining({ outcome: 'SUCCEEDED', counterparty: destination.accountNumber, ip: meta.ip }));
+  });
 });
