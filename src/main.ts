@@ -1,3 +1,5 @@
+import cluster from "node:cluster";
+import { config as loadDotenv } from "dotenv";
 import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import helmet from "helmet";
@@ -11,6 +13,8 @@ import {
 import { createGlobalValidationPipe } from "@src/common/http/pipes";
 import { LoggerService } from "@src/common/observability";
 import { setupSwagger } from "@src/common/http/swagger/swagger.config";
+import { validateEnv } from "@src/common/config";
+import { runCluster } from "./cluster";
 
 async function bootstrap() {
   // bufferLogs: true để log trong lúc khởi động (trước khi LoggerService sẵn sàng)
@@ -47,4 +51,13 @@ async function bootstrap() {
 
   await app.listen(process.env.PORT ?? 3000);
 }
-bootstrap();
+// API_WORKERS > 1: tiến trình chính kiểm cấu hình (lỗi thì dừng ngay, không fork),
+// rồi fork N tiến trình con, mỗi con chạy bootstrap() với pool DB riêng.
+// Nạp .env như ConfigModule (biến đã có trong môi trường được ưu tiên, không bị ghi đè).
+loadDotenv({ quiet: true });
+const env = validateEnv(process.env);
+if (env.API_WORKERS > 1 && cluster.isPrimary) {
+  runCluster(env.API_WORKERS);
+} else {
+  bootstrap();
+}
