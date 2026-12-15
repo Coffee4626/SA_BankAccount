@@ -100,4 +100,12 @@ IP lấy từ `request.ip`. Đứng sau proxy thì phải bật `trust proxy` đ
 
 ## Chi phí
 
-Đo cùng setting Phase 1 ([04 §2](../04-do-bo-sung.md#2-chi-phí-của-đợt-3)): debit đỉnh −17%, transfer −11%. Câu `INSERT` nhật ký chạy khi đang giữ khoá tài khoản nên khoá bị giữ lâu hơn. Hướng sửa: gộp ghi số dư, giao dịch, nhật ký vào 1 câu SQL.
+Đo cùng setting Phase 1, cùng session ([04 §2](../04-do-bo-sung.md#2-chi-phí-của-đợt-3), [§3](../04-do-bo-sung.md#3-ghi-1-câu-sql)):
+
+| Bản | debit đỉnh | transfer đỉnh |
+| :--- | ---: | ---: |
+| Trước đợt 3 | 123,8 RPS | 168,1 RPS |
+| Nhật ký ghi bằng câu riêng | 110,4 (−11%) | 155,2 (−8%) |
+| **Gộp 1 câu SQL** | **179,5 (+45%)** | **282,0 (+68%)** |
+
+Bản đầu: câu `INSERT` nhật ký chạy khi đang giữ khoá tài khoản → khoá giữ lâu hơn. Gộp 1 câu: khoá ngắn hơn cả trước đợt 3, Node làm ít việc hơn mỗi request.

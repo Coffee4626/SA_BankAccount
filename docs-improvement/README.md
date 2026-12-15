@@ -127,6 +127,7 @@ Cột mới cần migration: `20261211230000_add_transaction_idempotency_key` (c
 | 6 | Đo lại bản gốc, đợt 1, đợt 2 trong cùng session Kaggle, setting Phase 1 | Số ở §1, chi tiết ở [02](02-ket-qua-do.md) |
 | 7 | Chốt mặc định bulkhead từ số đo | Hàng đợi 0 → 4 |
 | 8 | **Đợt 3:** làm việc bảo mật còn lại trong danh sách xếp hạng: [09](cai-tien/09-nhat-ky-kiem-toan.md), [10](cai-tien/10-refresh-token.md) | Test bắt lỗi mock `createParamDecorator` sai, `TRUNCATE users` trong notebook đo hỏng khi có khoá ngoại mới |
+| 9 | Đo chi phí đợt 3, gộp ghi tiền + nhật ký vào 1 câu SQL, đo lại ([04](04-do-bo-sung.md)) | Nhật ký làm debit đỉnh −11 đến −17%. Gộp xong: debit +45%, transfer +68% so với trước đợt 3 |
 
 ## 5. Cách đo
 
@@ -147,7 +148,7 @@ Chi tiết: [01-cach-do.md](01-cach-do.md).
 
 ## 6. Kết quả đo
 
-Chi tiết và biểu đồ: [02-ket-qua-do.md](02-ket-qua-do.md). Đo bổ sung (pool, chi phí đợt 3): [04-do-bo-sung.md](04-do-bo-sung.md). Số liệu: [ket-qua/](ket-qua/).
+Chi tiết và biểu đồ: [02-ket-qua-do.md](02-ket-qua-do.md). Đo bổ sung (pool, chi phí đợt 3, ghi 1 câu SQL): [04-do-bo-sung.md](04-do-bo-sung.md). Số liệu: [ket-qua/](ket-qua/).
 
 ![Request thành công mỗi giây theo số người dùng](images/ket-qua-rps-theo-vu.png)
 
@@ -167,12 +168,14 @@ Từng chức năng, mức cao nhất (request thành công/giây):
 - Các chức năng còn lại không tăng ở mức cao nhất. Lý do: API chạy 1 luồng Node, CPU kín 1 lõi trước khi DB hay pool thành vấn đề. Muốn tăng phải chạy nhiều tiến trình (§8).
 - Lợi ích lớn nằm ở **tải hỗn hợp**: bulkhead giữ CPU cho các chức năng khác, tổng request thành công tăng 88%.
 
+Sau bảng này, đợt 3 gộp ghi số dư, sổ cái, nhật ký vào 1 câu SQL. Đo riêng, cùng session với bản đợt 2 ([04 §3](04-do-bo-sung.md#3-ghi-1-câu-sql)): rút cùng 1 tài khoản đỉnh **+45%**, chuyển tiền 10 cặp đỉnh **+68%**, CPU API khi chuyển tiền ở 20 VU 98% → 65%. Số trong bảng trên chưa gồm thay đổi này.
+
 ## 7. Kiểm thử
 
 | Bộ test | Bản gốc | Đợt 1 | Đợt 2 | Hiện tại (đợt 3) |
 | :--- | :---: | :---: | :---: | :---: |
 | Unit | 172/172 | 178/178 | 202/202 | **232/232** |
-| Integration (PostgreSQL 15 thật) | 45/46 | 46/46 | 47/47 | **54/54** |
+| Integration (PostgreSQL 15 thật) | 45/46 | 46/46 | 47/47 | **55/55** |
 | E2E HTTP | 6/6 | 8/8 | 11/11 | **14/14** |
 | Swagger contract | đạt | đạt | đạt | **đạt** (12 route) |
 
@@ -187,13 +190,12 @@ Chi tiết và lý do xếp: [03-huong-phat-trien.md](03-huong-phat-trien.md).
 
 | Thứ tự | Việc | Mảng |
 | :---: | :--- | :--- |
-| 1 | Ghi số dư, giao dịch, nhật ký trong 1 câu SQL (lấy lại −17% của đợt 3) | Tốc độ |
-| 2 | Chạy nhiều tiến trình API để dùng hết 4 lõi | Chịu tải |
-| 3 | Giới hạn, khoá đăng nhập, bulkhead, danh sách phiên thu hồi dùng chung qua Redis (cần cho việc 2) | Chịu tải, bảo mật |
-| 4 | Phân trang lịch sử giao dịch bằng con trỏ | Tốc độ |
-| 5 | PgBouncer khi chạy quá 6 instance | Chịu tải |
+| 1 | Chạy nhiều tiến trình API để dùng hết 4 lõi | Chịu tải |
+| 2 | Giới hạn, khoá đăng nhập, bulkhead, danh sách phiên thu hồi dùng chung qua Redis (cần cho việc 1) | Chịu tải, bảo mật |
+| 3 | Phân trang lịch sử giao dịch bằng con trỏ | Tốc độ |
+| 4 | PgBouncer khi chạy quá 6 instance | Chịu tải |
 
-Refresh token và nhật ký kiểm toán (trước là việc 2, 3) đã làm ở đợt 3.
+Refresh token, nhật ký kiểm toán (trước là việc 2, 3) và ghi tiền trong 1 câu SQL đã làm ở đợt 3.
 
 ## 9. Thư mục
 
@@ -205,7 +207,7 @@ docs-improvement/
 ├── 01-cach-do.md             chỉ số, setting, mốc so sánh
 ├── 02-ket-qua-do.md          kết quả đo, biểu đồ
 ├── 03-huong-phat-trien.md    việc tiếp theo, cách xếp thứ tự
-├── 04-do-bo-sung.md          đo pool 10/15, chi phí đợt 3
+├── 04-do-bo-sung.md          đo pool 10/15, chi phí đợt 3, ghi 1 câu SQL
 ├── cai-tien/                 mỗi cải tiến một trang: vấn đề, code trước/sau, kết quả
 │   ├── 01–03                 tốc độ
 │   ├── 04                    chịu tải
