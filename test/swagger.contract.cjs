@@ -10,6 +10,7 @@ const { TransactionController } = require('../dist/modules/money-movement/presen
 const { TransfersController } = require('../dist/modules/money-movement/presentation/http/transfers.controller');
 
 const securityConfig = require('../dist/common/config/security.config').default;
+const { AUTH_RATE_COUNTER } = require('../dist/modules/identity/presentation/http/auth-rate-limit.guard');
 
 const controllers = [AuthController, AccountsController, TransactionController, TransfersController];
 const dependencies = [...new Set(controllers.flatMap(controller =>
@@ -21,6 +22,7 @@ Module({
     ...dependencies.map(provide => ({ provide, useValue: {} })),
     // AuthController dùng AuthRateLimitGuard, guard cần cấu hình security.
     { provide: securityConfig.KEY, useValue: { authRateLimitPerMinute: 0 } },
+    { provide: AUTH_RATE_COUNTER, useValue: {} },
   ],
 })(DocumentationModule);
 
@@ -97,6 +99,10 @@ async function main() {
       const limit = operation.parameters.find(parameter => parameter.name === 'limit');
       assert.equal(limit.schema.maximum, 100);
     }
+    const history = document.paths['/api/v1/accounts/{accountId}/transactions'].get;
+    assert.ok(history.parameters.some(parameter => parameter.name === 'cursor'));
+    assert.ok(responseSchema(history, '200').properties.pagination.required.includes('nextCursor'));
+    assert.ok(history.responses['400']);
     const transfer = document.paths['/api/v1/transfers'].post;
     assert.ok(transfer.parameters.some(parameter =>
       parameter.in === 'header' && parameter.name === 'Idempotency-Key' && parameter.required));
