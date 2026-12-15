@@ -105,7 +105,8 @@ describe('Nhật ký kiểm toán (Real Postgres)', () => {
   it('ghi 1 câu SQL đủ cả: số dư, updated_at, 2 dòng sổ cái, lệnh chuyển, nhật ký', async () => {
     const source = await createAccount('9000');
     const destination = await createAccount('1000');
-    const before = await prisma.bankAccount.findUniqueOrThrow({ where: { id: source.id } });
+    // Đặt mốc cũ: tạo tài khoản và chuyển tiền có thể rơi vào cùng 1 ms.
+    const before = await prisma.bankAccount.update({ where: { id: source.id }, data: { updatedAt: new Date('2020-01-01T00:00:00Z') } });
 
     const { transfer: record } = await transfer.execute({
       sourceAccountId: source.id, destinationAccountNumber: destination.accountNumber,
