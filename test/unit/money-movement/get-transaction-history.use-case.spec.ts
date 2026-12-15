@@ -1,7 +1,8 @@
 import { describe, beforeEach, it, expect, jest } from '@jest/globals';
 import { GetTransactionHistoryUseCase } from '@src/modules/money-movement/application/use-cases/get-transaction-history.use-case';
 import { TransactionQueryPort } from '@src/modules/money-movement/application/ports/transaction-query.port';
-import { AccountNotFoundError } from '@src/modules/money-movement/domain/errors';
+import { AccountNotFoundError, InvalidCursorError } from '@src/modules/money-movement/domain/errors';
+import { decodeCursor, encodeCursor } from '@src/modules/money-movement/application/use-cases/get-transaction-history.use-case';
 
 describe('GetTransactionHistoryUseCase (Unit Tests)', () => {
   let queryPort: jest.Mocked<TransactionQueryPort>;
@@ -33,6 +34,7 @@ describe('GetTransactionHistoryUseCase (Unit Tests)', () => {
         },
       ],
       total: 1,
+      nextId: null,
     });
 
     const result = await useCase.execute({
@@ -58,7 +60,7 @@ describe('GetTransactionHistoryUseCase (Unit Tests)', () => {
 
   it('truyền đầy đủ các bộ lọc (filter type, from, to) xuống port', async () => {
     queryPort.findAccountOwner.mockResolvedValue('USER_1');
-    queryPort.findTransactions.mockResolvedValue({ items: [], total: 0 });
+    queryPort.findTransactions.mockResolvedValue({ items: [], total: 0, nextId: null });
 
     const fromDate = new Date('2026-01-01');
     const toDate = new Date('2026-01-31');
@@ -109,5 +111,45 @@ describe('GetTransactionHistoryUseCase (Unit Tests)', () => {
       }),
     ).rejects.toThrow(AccountNotFoundError);
     expect(queryPort.findTransactions).not.toHaveBeenCalled();
+  });
+
+  describe('phân trang con trỏ', () => {
+    const txId = '1c4f3db0-7bac-4d2e-bfd6-3d6968f042a8';
+    const nextId = '9a1e7c2d-0b3f-4e5a-8c6d-7f8091a2b3c4';
+
+    it('mã hoá rồi giải mã ra đúng id', () => {
+      expect(decodeCursor(encodeCursor(txId))).toBe(txId);
+      expect(encodeCursor(txId)).toMatch(/^[A-Za-z0-9_-]+$/);
+    });
+
+    it('trang đầu (không cursor) trả nextCursor khi còn trang sau', async () => {
+      queryPort.findAccountOwner.mockResolvedValue('USER_1');
+      queryPort.findTransactions.mockResolvedValue({ items: [], total: 30, nextId });
+      const result = await useCase.execute({ accountId: 'ACC_1', userId: 'USER_1', page: 1, limit: 20 });
+      expect(result).toEqual(expect.objectContaining({ page: 1, total: 30, nextCursor: encodeCursor(nextId) }));
+    });
+
+    it('có cursor: truyền afterId xuống port, page và total là null', async () => {
+      queryPort.findAccountOwner.mockResolvedValue('USER_1');
+      queryPort.findTransactions.mockResolvedValue({ items: [], total: null, nextId: null });
+      const result = await useCase.execute({ accountId: 'ACC_1', userId: 'USER_1', page: 1, limit: 20, cursor: encodeCursor(txId) });
+      expect(queryPort.findTransactions).toHaveBeenCalledWith(expect.objectContaining({ afterId: txId }));
+      expect(result).toEqual(expect.objectContaining({ page: null, total: null, nextCursor: null }));
+    });
+
+    it('cursor sai định dạng → INVALID_CURSOR, không truy vấn DB', async () => {
+      await expect(
+        useCase.execute({ accountId: 'ACC_1', userId: 'USER_1', page: 1, limit: 20, cursor: 'bm90LWEtdXVpZA' }),
+      ).rejects.toThrow(InvalidCursorError);
+      expect(queryPort.findAccountOwner).not.toHaveBeenCalled();
+    });
+
+    it('cursor không thuộc tài khoản (port trả null) → INVALID_CURSOR', async () => {
+      queryPort.findAccountOwner.mockResolvedValue('USER_1');
+      queryPort.findTransactions.mockResolvedValue(null);
+      await expect(
+        useCase.execute({ accountId: 'ACC_1', userId: 'USER_1', page: 1, limit: 20, cursor: encodeCursor(txId) }),
+      ).rejects.toThrow(InvalidCursorError);
+    });
   });
 });

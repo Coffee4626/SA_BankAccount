@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsInt, IsISO8601, IsOptional, Max, Min } from 'class-validator';
+import { IsEnum, IsInt, IsISO8601, IsOptional, Matches, Max, MaxLength, Min } from 'class-validator';
 import { TransactionTypeDto } from './create-transaction.dto';
 
 function parsePositiveInteger(value: unknown): unknown {
@@ -49,4 +49,13 @@ export class ListTransactionsQueryDto {
   @IsOptional()
   @IsISO8601()
   to?: string;
+
+  @ApiPropertyOptional({
+    example: 'MWM0ZjNkYjAtN2JhYy00ZDJlLWJmZDYtM2Q2OTY4ZjA0MmE4',
+    description: 'Phân trang con trỏ: lấy pagination.nextCursor của trang trước. Có cursor thì bỏ qua page, không trả total (nhanh khi lịch sử dài).'
+  })
+  @IsOptional()
+  @MaxLength(64)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  cursor?: string;
 }

@@ -7,6 +7,8 @@ export interface TransactionFilter {
   to?: Date;
   page: number;
   limit: number;
+  /** Phân trang con trỏ: lấy các giao dịch xếp SAU giao dịch này (bỏ qua page, không đếm tổng). */
+  afterId?: string;
 }
 
 export interface TransactionItemDto {
@@ -24,10 +26,14 @@ export interface TransactionItemDto {
 
 export interface PaginatedTransactionsResult {
   items: TransactionItemDto[];
-  total: number;
+  /** null khi phân trang con trỏ: không chạy COUNT(*). */
+  total: number | null;
+  /** id giao dịch cuối trang nếu còn trang sau, không thì null. */
+  nextId: string | null;
 }
 
 export interface TransactionQueryPort {
   findAccountOwner(accountId: string): Promise<string | null>;
-  findTransactions(filter: TransactionFilter): Promise<PaginatedTransactionsResult>;
+  /** null khi afterId không phải giao dịch của tài khoản này. */
+  findTransactions(filter: TransactionFilter): Promise<PaginatedTransactionsResult | null>;
 }

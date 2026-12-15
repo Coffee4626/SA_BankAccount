@@ -47,3 +47,13 @@ export class IdempotencyKeyReusedError extends AppError {
     super(message);
   }
 }
+
+/** Con trỏ phân trang sai định dạng hoặc không thuộc tài khoản đang xem. */
+export class InvalidCursorError extends AppError {
+  readonly errorCode = 'INVALID_CURSOR';
+  readonly httpStatus = 400;
+
+  constructor(message = 'Cursor is malformed or does not belong to this account') {
+    super(message, [{ field: 'cursor', reason: 'invalid' }]);
+  }
+}

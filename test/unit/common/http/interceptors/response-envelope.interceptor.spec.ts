@@ -1,6 +1,7 @@
 import { CallHandler, ExecutionContext } from '@nestjs/common';
 import { of } from 'rxjs';
 import {
+  CursorPaginated,
   Paginated,
   ResponseEnvelopeInterceptor,
 } from '@src/common/http/interceptors/response-envelope.interceptor';
@@ -68,6 +69,30 @@ describe('ResponseEnvelopeInterceptor', () => {
         });
         done();
       });
+    });
+
+    it('có nextCursor thì thêm vào pagination', (done) => {
+      interceptor
+        .intercept(mockExecutionContext, buildHandler(new Paginated([], 1, 10, 25, 'abc')))
+        .subscribe((result: any) => {
+          expect(result.pagination).toEqual({ page: 1, limit: 10, total: 25, totalPages: 3, nextCursor: 'abc' });
+          done();
+        });
+    });
+
+    it('CursorPaginated: chỉ có limit và nextCursor, không page/total', (done) => {
+      const items = [{ id: '1' }];
+      interceptor
+        .intercept(mockExecutionContext, buildHandler(new CursorPaginated(items, 20, null)))
+        .subscribe((result) => {
+          expect(result).toEqual({
+            success: true,
+            data: items,
+            pagination: { limit: 20, nextCursor: null },
+            meta: { requestId: 'test-request-id' },
+          });
+          done();
+        });
     });
 
     it('tính totalPages đúng khi total chia hết cho limit', (done) => {

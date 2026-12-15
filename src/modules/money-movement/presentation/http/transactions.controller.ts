@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags, ApiParam, ApiHeader } from '@nestjs/swagger';
-import { Paginated } from '../../../../common/http/interceptors/response-envelope.interceptor';
+import { CursorPaginated, Paginated } from '../../../../common/http/interceptors/response-envelope.interceptor';
 import { CurrentUser } from '../../../../common/security/decorators';
 import { AccessTokenPayload } from '../../../../common/security/ports';
 import { RequestMetadata } from '../../../../common/http/decorators';
@@ -82,7 +82,8 @@ export class TransactionController {
 
   @ApiOperation({ summary: 'Get paginated transaction history with filters (UC-06)' })
   @ApiParam({ name: 'accountId', description: 'UUID of the bank account', format: 'uuid' })
-  @ApiResponse(successResponse(200, 'Paginated list of transactions', transactionResponseSchema, true))
+  @ApiResponse(successResponse(200, 'Paginated list of transactions (page or cursor)', transactionResponseSchema, 'cursor'))
+  @ApiResponse(errorResponse(400, 'INVALID_CURSOR: cursor malformed or not from this account'))
   @ApiResponse(errorResponse(404, 'ACCOUNT_NOT_FOUND: Account not found or not owned by authenticated user'))
   @Get(':accountId/transactions')
   async getTransactions(
@@ -98,13 +99,12 @@ export class TransactionController {
       type: query.type,
       from: query.from ? new Date(query.from) : undefined,
       to: query.to ? new Date(query.to) : undefined,
+      cursor: query.cursor,
     });
 
-    return new Paginated(
-      result.items,
-      result.page,
-      result.limit,
-      result.total,
-    );
+    if (result.page === null || result.total === null) {
+      return new CursorPaginated(result.items, result.limit, result.nextCursor);
+    }
+    return new Paginated(result.items, result.page, result.limit, result.total, result.nextCursor);
   }
 }
