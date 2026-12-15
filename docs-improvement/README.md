@@ -52,7 +52,7 @@ Trước khi so, nhóm kiểm tra setting: bản gốc đo lại chỉ lệch s�
 | :---: | :--- | :--- | :--- | :--- |
 | [01](cai-tien/01-bcrypt-rounds.md) | Hạ bcrypt xuống 10 vòng (mức tối thiểu OWASP) | 12 → 10 vòng | `BCRYPT_ROUNDS` trong `env.schema.ts`, `app.config.ts` | Đăng nhập 1 người: p95 325 → 84 ms. Tối đa 11,3 → 43,0 lần/giây |
 | [02](cai-tien/02-connection-pool.md) | Tăng pool kết nối, có kiểm tra cấu hình | 10 → 15 kết nối | `prisma.service.ts`: `max: database.poolMax` | Không đổi ở đỉnh: CPU hết trước kết nối. Đo ban đầu: tải vừa +19% RPS |
-| [03](cai-tien/03-chuyen-tien-gop-sql.md) | Gộp câu SQL khi chuyển tiền | 4 → 2 câu khi giữ khoá | `lockPairForUpdate`, `createMany` | 1 người: p95 −24%. 20 người: p95 tăng, đang tìm nguyên nhân |
+| [03](cai-tien/03-chuyen-tien-gop-sql.md) | Gộp câu SQL khi chuyển tiền | 4 → 2 câu khi giữ khoá | `lockPairForUpdate`, `createMany` | 1 người: p95 −24%. Đo bổ sung: chuyển vào 1 tài khoản p95 ở 20 người −36%, đỉnh +12% ([04](04-do-bo-sung.md#1-pool-10-và-15-kết-nối)) |
 
 Ví dụ — chuyển tiền khoá 2 tài khoản bằng 1 câu, thứ tự cố định để không deadlock:
 
@@ -146,7 +146,7 @@ Chi tiết: [01-cach-do.md](01-cach-do.md).
 
 ## 6. Kết quả đo
 
-Chi tiết và biểu đồ: [02-ket-qua-do.md](02-ket-qua-do.md). Số liệu: [ket-qua/](ket-qua/).
+Chi tiết và biểu đồ: [02-ket-qua-do.md](02-ket-qua-do.md). Đo bổ sung (pool, chi phí đợt 3): [04-do-bo-sung.md](04-do-bo-sung.md). Số liệu: [ket-qua/](ket-qua/).
 
 ![Request thành công mỗi giây theo số người dùng](images/ket-qua-rps-theo-vu.png)
 
@@ -186,7 +186,7 @@ Chi tiết và lý do xếp: [03-huong-phat-trien.md](03-huong-phat-trien.md).
 
 | Thứ tự | Việc | Mảng |
 | :---: | :--- | :--- |
-| 1 | Tìm nguyên nhân p95 chuyển tiền tăng ở 20 VU | Tốc độ |
+| 1 | Ghi số dư, giao dịch, nhật ký trong 1 câu SQL (lấy lại −17% của đợt 3) | Tốc độ |
 | 2 | Chạy nhiều tiến trình API để dùng hết 4 lõi | Chịu tải |
 | 3 | Giới hạn, khoá đăng nhập, bulkhead, danh sách phiên thu hồi dùng chung qua Redis (cần cho việc 2) | Chịu tải, bảo mật |
 | 4 | Phân trang lịch sử giao dịch bằng con trỏ | Tốc độ |
@@ -204,6 +204,7 @@ docs-improvement/
 ├── 01-cach-do.md             chỉ số, setting, mốc so sánh
 ├── 02-ket-qua-do.md          kết quả đo, biểu đồ
 ├── 03-huong-phat-trien.md    việc tiếp theo, cách xếp thứ tự
+├── 04-do-bo-sung.md          đo pool 10/15, chi phí đợt 3
 ├── cai-tien/                 mỗi cải tiến một trang: vấn đề, code trước/sau, kết quả
 │   ├── 01–03                 tốc độ
 │   ├── 04                    chịu tải

@@ -81,4 +81,6 @@ IP lấy từ `request.ip`. Đứng sau proxy thì phải bật `trust proxy` đ
 | Integration `audit-log.spec.ts` (PostgreSQL thật) | Rút quá số dư: 1 dòng `REJECTED`, số dư không đổi. 3 lệnh chuyển đồng thời: đúng 3 dòng, mỗi dòng trỏ đúng lệnh. `UPDATE`/`DELETE` bị DB từ chối |
 | E2E | Qua HTTP thật: `request_id` trong nhật ký trùng header `X-Request-Id`, có IP, User-Agent |
 
-Mỗi giao dịch thành công tốn thêm 1 câu `INSERT` trong transaction.
+## Chi phí
+
+Đo cùng setting Phase 1 ([04 §2](../04-do-bo-sung.md#2-chi-phí-của-đợt-3)): debit đỉnh −17%, transfer −11%. Câu `INSERT` nhật ký chạy khi đang giữ khoá tài khoản nên khoá bị giữ lâu hơn. Hướng sửa: gộp ghi số dư, giao dịch, nhật ký vào 1 câu SQL.

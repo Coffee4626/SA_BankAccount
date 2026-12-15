@@ -13,11 +13,13 @@ Theo thứ tự quan trọng:
 
 | Thứ tự | Việc | Mảng | Vì sao | Công sức |
 | :---: | :--- | :--- | :--- | :---: |
-| 1 | Tìm nguyên nhân p95 chuyển tiền tăng ở 20 VU | Tốc độ | Đo lại thấy transfer 65 → 97 ms, transfer_hot 277 → 668 ms ([02](02-ket-qua-do.md#list-debit-transfer)). Nghi pool 15 kết nối. Cách kiểm: đo transfer với `DB_POOL_MAX` 10 và 15 trên cùng bản | Nhỏ |
+| 1 | Ghi số dư, giao dịch, nhật ký trong 1 câu SQL | Tốc độ | Đợt 3 làm debit đỉnh −17%, transfer −11%: câu ghi nhật ký kéo dài thời gian giữ khoá ([04 §2](04-do-bo-sung.md#2-chi-phí-của-đợt-3)) | Nhỏ |
 | 2 | Chạy nhiều tiến trình API (Node cluster hoặc nhiều instance) | Chịu tải | list và transfer kín 1 lõi CPU (≈100%) trong khi máy có 4 lõi ([02 §6](02-ket-qua-do.md#6-kết-luận)) | Lớn, **đổi kiến trúc** |
 | 3 | Giới hạn theo IP, khoá đăng nhập, bulkhead, danh sách phiên bị thu hồi dùng chung qua Redis | Chịu tải, bảo mật | Hiện giữ trong bộ nhớ từng tiến trình: 3 instance → giới hạn thực gấp 3, đăng xuất ở instance này instance khác chưa biết. Bắt buộc phải có trước khi làm việc 2 | Lớn, **đổi kiến trúc** |
 | 4 | Phân trang lịch sử giao dịch bằng con trỏ (keyset) | Tốc độ | `OFFSET` + `COUNT(*)` chậm dần khi lịch sử dài. Chỉ đáng kể khi dữ liệu lớn | Vừa, **đổi API** |
 | 5 | PgBouncer trước PostgreSQL | Chịu tải | Pool 15 mỗi instance → tối đa 6 instance (`max_connections` 100). Cần khi vượt 6 | Vừa |
+
+Đã kiểm, không cần làm: **pool 10 hay 15**. Đo lại cho kết quả như nhau, p95 chuyển tiền tăng ở lần đo chính là dao động giữa các lần chạy ([04 §1](04-do-bo-sung.md#1-pool-10-và-15-kết-nối)).
 
 Không cần làm: **CORS**. Nest không bật CORS mặc định, trình duyệt ở domain khác vốn đã không gọi được API.
 
