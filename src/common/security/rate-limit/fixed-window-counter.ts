@@ -3,8 +3,7 @@
  *
  * - Lần đếm đầu tiên của key mở một cửa sổ dài `windowMs`.
  * - Hết cửa sổ thì key được đếm lại từ 0.
- * - Chạy nhiều instance API thì mỗi instance đếm riêng (giới hạn thực = N × limit).
- *   Muốn dùng chung giữa các instance cần chuyển sang Redis.
+ * - Chỉ dùng trong 1 tiến trình (MemoryWindowCounter). Nhiều tiến trình dùng RedisWindowCounter.
  */
 export class FixedWindowCounter {
   private readonly windows = new Map<string, { count: number; resetAt: number }>();

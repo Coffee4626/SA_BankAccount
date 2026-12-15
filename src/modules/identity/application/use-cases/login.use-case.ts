@@ -52,7 +52,7 @@ export class LoginUseCase {
   async execute(dto: LoginCommand) {
     const normalizedEmail = dto.email.trim().toLowerCase();
     // Chặn trước bcrypt: email đang bị khoá thì không tốn CPU băm.
-    this.loginAttempts.assertNotLocked(normalizedEmail);
+    await this.loginAttempts.assertNotLocked(normalizedEmail);
     const user = await this.userRepository.findByEmail(normalizedEmail);
 
     // QUAN TRONG: du user co ton tai hay khong, van phai throw DUNG 1 loai loi
@@ -66,10 +66,10 @@ export class LoginUseCase {
         );
 
     if (!user || !isPasswordValid) {
-      this.loginAttempts.recordFailure(normalizedEmail);
+      await this.loginAttempts.recordFailure(normalizedEmail);
       throw new InvalidCredentialsError();
     }
-    this.loginAttempts.reset(normalizedEmail);
+    await this.loginAttempts.reset(normalizedEmail);
 
     // Hash tạo với số vòng bcrypt cũ (vd. 12 trước khi hạ xuống 10): băm lại bằng
     // cấu hình hiện tại. Lỗi ở bước này không làm hỏng lần đăng nhập, lần sau thử lại.
