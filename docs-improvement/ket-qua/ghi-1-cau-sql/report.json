@@ -1,0 +1,44 @@
+{
+  "mode": "full",
+  "targets": [
+    {
+      "label": "before",
+      "commit": "a60a77f0177340a7a33250ad7594f664ffa609a6",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0"
+      },
+      "only": [
+        "debit",
+        "transfer"
+      ]
+    },
+    {
+      "label": "audit-v1",
+      "commit": "3eecb86ed62a42ee5e0b391156e882bd154a0973",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0"
+      },
+      "only": [
+        "debit",
+        "transfer"
+      ]
+    },
+    {
+      "label": "audit-cte",
+      "commit": "4bbd8291a45896829b32db4f10e4ca803c840838",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0"
+      },
+      "only": [
+        "debit",
+        "transfer"
+      ]
+    }
+  ],
+  "per_service_runs": 90,
+  "all_services_runs": 0,
+  "ledger_ok": true,
+  "all_services_balances_ok": true,
+  "race": [],
+  "elapsed_min": 116.9
+}
