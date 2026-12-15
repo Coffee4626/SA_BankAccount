@@ -1,0 +1,54 @@
+{
+  "mode": "full",
+  "targets": [
+    {
+      "label": "baseline",
+      "commit": "c347c921d77ba533cfacd8e180feccef720be013",
+      "env": {},
+      "only": null
+    },
+    {
+      "label": "round3",
+      "commit": "4bbd8291a45896829b32db4f10e4ca803c840838",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0"
+      },
+      "only": null
+    },
+    {
+      "label": "round4",
+      "commit": "a602b02dee56eefea065ec4ede2a93d70ebbc899",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0",
+        "API_WORKERS": "4",
+        "REDIS_URL": "redis://127.0.0.1:56379"
+      },
+      "only": null
+    }
+  ],
+  "per_service_runs": 225,
+  "all_services_runs": 15,
+  "ledger_ok": true,
+  "all_services_balances_ok": true,
+  "race": [
+    {
+      "target": "baseline",
+      "success_201": 10,
+      "insufficient_409": 10,
+      "final_balance": "0"
+    },
+    {
+      "target": "round3",
+      "success_201": 10,
+      "insufficient_409": 10,
+      "final_balance": "0"
+    },
+    {
+      "target": "round4",
+      "success_201": 10,
+      "insufficient_409": 10,
+      "final_balance": "0"
+    }
+  ],
+  "elapsed_min": 317.9
+}
