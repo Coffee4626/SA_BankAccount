@@ -13,11 +13,10 @@ Theo thứ tự quan trọng:
 
 | Thứ tự | Việc | Mảng | Vì sao | Công sức |
 | :---: | :--- | :--- | :--- | :---: |
-| 1 | Ghi số dư, giao dịch, nhật ký trong 1 câu SQL | Tốc độ | Đợt 3 làm debit đỉnh −17%, transfer −11%: câu ghi nhật ký kéo dài thời gian giữ khoá ([04 §2](04-do-bo-sung.md#2-chi-phí-của-đợt-3)) | Nhỏ |
-| 2 | Chạy nhiều tiến trình API (Node cluster hoặc nhiều instance) | Chịu tải | list và transfer kín 1 lõi CPU (≈100%) trong khi máy có 4 lõi ([02 §6](02-ket-qua-do.md#6-kết-luận)) | Lớn, **đổi kiến trúc** |
-| 3 | Giới hạn theo IP, khoá đăng nhập, bulkhead, danh sách phiên bị thu hồi dùng chung qua Redis | Chịu tải, bảo mật | Hiện giữ trong bộ nhớ từng tiến trình: 3 instance → giới hạn thực gấp 3, đăng xuất ở instance này instance khác chưa biết. Bắt buộc phải có trước khi làm việc 2 | Lớn, **đổi kiến trúc** |
-| 4 | Phân trang lịch sử giao dịch bằng con trỏ (keyset) | Tốc độ | `OFFSET` + `COUNT(*)` chậm dần khi lịch sử dài. Chỉ đáng kể khi dữ liệu lớn | Vừa, **đổi API** |
-| 5 | PgBouncer trước PostgreSQL | Chịu tải | Pool 15 mỗi instance → tối đa 6 instance (`max_connections` 100). Cần khi vượt 6 | Vừa |
+| 1 | Chạy nhiều tiến trình API (Node cluster hoặc nhiều instance) | Chịu tải | list và transfer kín 1 lõi CPU (≈100%) trong khi máy có 4 lõi ([02 §6](02-ket-qua-do.md#6-kết-luận)) | Lớn, **đổi kiến trúc** |
+| 2 | Giới hạn theo IP, khoá đăng nhập, bulkhead, danh sách phiên bị thu hồi dùng chung qua Redis | Chịu tải, bảo mật | Hiện giữ trong bộ nhớ từng tiến trình: 3 instance → giới hạn thực gấp 3, đăng xuất ở instance này instance khác chưa biết. Bắt buộc phải có trước khi làm việc 1 | Lớn, **đổi kiến trúc** |
+| 3 | Phân trang lịch sử giao dịch bằng con trỏ (keyset) | Tốc độ | `OFFSET` + `COUNT(*)` chậm dần khi lịch sử dài. Chỉ đáng kể khi dữ liệu lớn | Vừa, **đổi API** |
+| 4 | PgBouncer trước PostgreSQL | Chịu tải | Pool 15 mỗi instance → tối đa 6 instance (`max_connections` 100). Cần khi vượt 6 | Vừa |
 
 Đã kiểm, không cần làm: **pool 10 hay 15**. Đo lại cho kết quả như nhau, p95 chuyển tiền tăng ở lần đo chính là dao động giữa các lần chạy ([04 §1](04-do-bo-sung.md#1-pool-10-và-15-kết-nối)).
 
@@ -40,9 +39,10 @@ Sau đợt 1, nhóm xếp hạng 12 việc theo tiêu chí ở §1. Hạng 1–8
 
 ## 4. Đợt 3 đã làm
 
-Hai việc bảo mật còn lại của danh sách cũ (thứ tự 2, 3: mất tiền hoặc lộ dữ liệu nếu không làm).
+Hai việc bảo mật còn lại của danh sách cũ (thứ tự 2, 3: mất tiền hoặc lộ dữ liệu nếu không làm), rồi sửa chi phí tốc độ chúng gây ra.
 
 | Việc | Chi tiết |
 | :--- | :--- |
 | Nhật ký kiểm toán cho nạp/rút/chuyển | [09](cai-tien/09-nhat-ky-kiem-toan.md) |
 | Refresh token, đăng xuất, thu hồi token | [10](cai-tien/10-refresh-token.md) |
+| Ghi số dư, sổ cái, nhật ký trong 1 câu SQL. Đo: nhật ký làm debit đỉnh −11 đến −17%; gộp xong debit +45%, transfer +68% so với trước đợt 3 | [09](cai-tien/09-nhat-ky-kiem-toan.md), [04 §3](04-do-bo-sung.md#3-ghi-1-câu-sql) |

@@ -6,6 +6,7 @@
 | [`sa-bankaccount-scaling-benchmark.ipynb`](sa-bankaccount-scaling-benchmark.ipynb) | Đo ban đầu để chọn tham số cho cải tiến [01](../cai-tien/01-bcrypt-rounds.md)–[03](../cai-tien/03-chuyen-tien-gop-sql.md): pool 10–30 và 11–17, 3 phương án SQL chuyển tiền, bcrypt 8–12 vòng, trước/sau trên 6 luồng. Setting riêng ([01-cach-do §6](../01-cach-do.md#6-các-lần-đo-riêng-trước-đây)) |
 | [`do-pool-10-15.ipynb`](do-pool-10-15.ipynb) | Đo bổ sung: transfer với pool 10 và 15 kết nối ([04-do-bo-sung §1](../04-do-bo-sung.md#1-pool-10-và-15-kết-nối)) |
 | [`do-chi-phi-dot-3.ipynb`](do-chi-phi-dot-3.ipynb) | Đo bổ sung: chi phí nhật ký kiểm toán và phiên đăng nhập ([04-do-bo-sung §2](../04-do-bo-sung.md#2-chi-phí-của-đợt-3)) |
+| [`do-ghi-1-cau-sql.ipynb`](do-ghi-1-cau-sql.ipynb) | Đo bổ sung: trước đợt 3, nhật ký câu riêng, ghi 1 câu SQL ([04-do-bo-sung §3](../04-do-bo-sung.md#3-ghi-1-câu-sql)) |
 | [`do-bulkhead-ban-dau.ipynb`](do-bulkhead-ban-dau.ipynb) | Đo ban đầu để chọn N cho bulkhead: 2/5/10, có/không hàng đợi ([04](../cai-tien/04-bulkhead-dang-nhap.md)) |
 | [`kaggle-load-test.ipynb`](../../docs/performance/kaggle-load-test.ipynb) | Của nhóm làm Phase 1. Gốc của setting. Không sửa |
 
