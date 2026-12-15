@@ -1,6 +1,8 @@
-# 10 — Refresh token, đăng xuất, thu hồi token
+# 10. Refresh token, đăng xuất, thu hồi token
 
-**Mảng:** bảo mật · **Đợt 3** · commit `c4c0933`, `d80e55a`, `1d70426`, `cc1550f`
+**Mảng:** bảo mật · **Đợt 3** · commit `b20445f`, `8a34f36`, `c1292f9`, `86f57fe`
+
+**Kết quả:** token lộ dùng được tối đa 15 phút; đăng xuất chặn ngay; dùng lại refresh token cũ → thu hồi cả phiên. Đăng nhập thêm ~6 ms ([02 §3.1](../02-ket-qua-do.md#31-chi-phí-bản-đầu)).
 
 ## Vấn đề
 
@@ -35,9 +37,9 @@ Cấu hình: `JWT_ACCESS_TTL` mặc định 60m → **15m**, kiểm định dạ
 
 ## Code thay đổi
 
-**DB** — migration `20261212110000_add_auth_sessions`: bảng `auth_sessions` (1 lần đăng nhập = 1 phiên, có IP, User-Agent, lý do thu hồi) và `refresh_tokens` (`token_hash` unique, `expires_at`, `used_at`). Cả hai xoá theo user (`ON DELETE CASCADE`).
+**DB**: migration `20261212110000_add_auth_sessions`: bảng `auth_sessions` (1 lần đăng nhập = 1 phiên, có IP, User-Agent, lý do thu hồi) và `refresh_tokens` (`token_hash` unique, `expires_at`, `used_at`). Cả hai xoá theo user (`ON DELETE CASCADE`).
 
-**Đổi token** — `prisma-session.repository.ts`. Một câu `UPDATE` vừa kiểm vừa đánh dấu, nên hai request cùng token không thể cùng thành công:
+**Đổi token**: `prisma-session.repository.ts`. Một câu `UPDATE` vừa kiểm vừa đánh dấu, nên hai request cùng token không thể cùng thành công:
 
 ```ts
 const rows = await tx.$queryRaw`
@@ -52,7 +54,7 @@ if (existing?.usedAt) return { status: "REUSED", sessionId: existing.sessionId }
 return { status: "INVALID" };
 ```
 
-**Phát hiện dùng lại** — `refresh-session.use-case.ts`:
+**Phát hiện dùng lại**: `refresh-session.use-case.ts`:
 
 ```ts
 const { result, pair } = await this.issuer.rotate(command.refreshToken);
@@ -64,7 +66,7 @@ if (result.status === "REUSED") {
 throw new InvalidRefreshTokenError();
 ```
 
-**Kiểm access token** — `jwt-token.service.ts`, sau khi kiểm chữ ký:
+**Kiểm access token**: `jwt-token.service.ts`, sau khi kiểm chữ ký:
 
 ```ts
 const sid = typeof payload.sid === "string" ? payload.sid : undefined;
@@ -73,7 +75,7 @@ if (sid && this.revoked.has(sid)) throw new UnauthorizedError("INVALID_TOKEN"); 
 
 ## Giới hạn
 
-- Danh sách phiên bị thu hồi nằm trong bộ nhớ từng tiến trình. Chạy nhiều instance thì đăng xuất ở instance A, instance B vẫn nhận access token đến khi hết hạn (tối đa 15 phút). Cần Redis, cùng việc với giới hạn theo IP ([03 §2](../03-huong-phat-trien.md#2-việc-tiếp-theo)).
+- ~~Danh sách phiên bị thu hồi nằm trong bộ nhớ từng tiến trình: đăng xuất ở instance A, instance B vẫn nhận access token đến khi hết hạn.~~ → đợt 4 đồng bộ qua Redis pub/sub ([11](11-nhieu-tien-trinh-redis.md)).
 - Client tự gửi lại `/auth/refresh` (mạng rớt sau khi server đã đổi) sẽ bị coi là dùng lại và mất phiên. Chọn chặt thay vì cho phép vài giây trùng lặp.
 
 ## Kiểm tra

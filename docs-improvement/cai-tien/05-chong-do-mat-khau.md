@@ -1,6 +1,8 @@
-# 05 — Chống dò mật khẩu
+# 05. Chống dò mật khẩu
 
-**Mảng:** bảo mật · **Đợt 2** · commit `23f7d8f` (+ `e903df2` sửa khởi tạo)
+**Mảng:** bảo mật · **Đợt 2** · commit `fd089cd` (+ `f78f3a2` sửa khởi tạo)
+
+**Kết quả:** tối đa 60 request `/auth/*`/phút mỗi IP, 5 lần sai mỗi email trong 15 phút; JWT chỉ nhận HS256. Không làm chậm (±5%, [02 §2.1](../02-ket-qua-do.md#21-từng-chức-năng)). Đợt 4 đưa bộ đếm sang Redis ([11](11-nhieu-tien-trinh-redis.md)).
 
 Gồm 4 thay đổi nhỏ quanh đăng nhập.
 
@@ -51,7 +53,7 @@ this.loginAttempts.reset(normalizedEmail);                 // đúng → xoá b�
 - Áp dụng **cả email không tồn tại** → hành vi khoá không lộ email nào có thật.
 - Đánh đổi: người khác có thể cố ý nhập sai để khoá tài khoản của nạn nhân trong 15 phút.
 
-**Sửa trong lúc làm** (`e903df2`): constructor có tham số `now` (để test điều khiển thời gian), Nest không inject được → app không khởi động. E2E bắt được. Đổi sang tạo bằng factory trong `identity.module.ts`.
+**Sửa trong lúc làm** (`f78f3a2`): constructor có tham số `now` (để test điều khiển thời gian), Nest không inject được → app không khởi động. E2E bắt được. Đổi sang tạo bằng factory trong `identity.module.ts`.
 
 ## 3. Băm lại hash bcrypt cũ
 
@@ -97,7 +99,7 @@ Token ký bằng thuật toán khác (kể cả cùng secret) hoặc `alg: none`
 
 Khai báo trong `common/config/security.config.ts`, kiểm tra trong `env.schema.ts`.
 
-## Test
+## Kiểm tra
 
 | Loại | Kiểm tra |
 | :--- | :--- |
@@ -106,6 +108,6 @@ Khai báo trong `common/config/security.config.ts`, kiểm tra trong `env.schema
 
 ## Giới hạn
 
-- Đếm trong bộ nhớ từng tiến trình: 3 instance → giới hạn thực gấp 3. Cần Redis khi chạy nhiều instance.
+- ~~Đếm trong bộ nhớ từng tiến trình: 3 instance → giới hạn thực gấp 3.~~ → đợt 4 đếm chung qua Redis khi đặt `REDIS_URL` ([11](11-nhieu-tien-trinh-redis.md)).
 - Đứng sau proxy/load balancer phải bật `trust proxy`, nếu không mọi request cùng một IP (của proxy).
 - Khi đo tải, giới hạn theo IP được tắt (`AUTH_RATE_LIMIT_PER_MINUTE=0`): k6 thay nhiều người dùng bằng 1 IP. Xem [01-cach-do.md](../01-cach-do.md).

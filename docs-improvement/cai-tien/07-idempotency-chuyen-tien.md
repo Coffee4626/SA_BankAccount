@@ -1,6 +1,8 @@
-# 07 — Chặn dùng lại `Idempotency-Key` cho lệnh chuyển tiền khác
+# 07. Chặn dùng lại `Idempotency-Key` cho lệnh chuyển tiền khác
 
-**Mảng:** nghiệp vụ · **Đợt 1**
+**Mảng:** nghiệp vụ · **Đợt 1** · commit `d1e0a16`, `916fdbf`
+
+**Kết quả:** cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`, không chuyển. Integration test fail sẵn của Phase 1 chạy qua.
 
 ## Vấn đề
 
@@ -45,7 +47,7 @@ if (existingTransfer) {
 - Unit (`transfer-money.use-case.spec.ts`): đổi `amount` hoặc `description` → lỗi, số dư và sổ cái không đổi.
 - E2E (`banking-http.e2e.cjs`): đổi số tiền/người nhận/mô tả → `409`; 2 request cùng lúc, cùng key, khác số tiền → `201` + `409`.
 
-**Sửa kiểu số tiền** (`fa633fe`): bản đầu so `String(existingTransfer.amount)` vì `amount` lúc chạy là `Prisma.Decimal` dù khai báo `string` — adapter ép kiểu `as unknown as`. Đã sửa adapter đổi sang `string` khi đọc DB → use case so chuỗi trực tiếp. Sửa này cũng làm `banking-flow.spec.ts` (fail sẵn trên `main`) chạy qua.
+**Sửa kiểu số tiền** (`916fdbf`): bản đầu so `String(existingTransfer.amount)` vì `amount` lúc chạy là `Prisma.Decimal` dù khai báo `string` (adapter ép kiểu `as unknown as`). Đã sửa adapter đổi sang `string` khi đọc DB → use case so chuỗi trực tiếp. Sửa này cũng làm `banking-flow.spec.ts` (fail sẵn trên `main`) chạy qua.
 
 ## Kết quả
 
@@ -57,8 +59,8 @@ if (existingTransfer) {
 
 Không đo tốc độ: chỉ thêm một phép so sánh khi gặp key cũ.
 
-## Đánh đổi, còn thiếu
+## Giới hạn
 
-- Chặt hơn: gửi lại với mô tả khác giờ nhận `409`. Chủ ý — yêu cầu khác phải dùng key mới.
+- Chặt hơn: gửi lại với mô tả khác giờ nhận `409`. Đây là chủ ý: yêu cầu khác phải dùng key mới.
 - Người nhận là số tài khoản không tồn tại → vẫn `404` trước bước kiểm tra key.
 - Nạp/rút chưa có `Idempotency-Key` → đã làm ở đợt 2 ([08](08-idempotency-nap-rut.md)).

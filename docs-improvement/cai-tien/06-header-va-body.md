@@ -1,12 +1,14 @@
-# 06 — Header bảo mật, giới hạn body, `Retry-After`, kiểm tra cấu hình
+# 06. Header bảo mật, giới hạn body, `Retry-After`, kiểm tra cấu hình
 
-**Mảng:** bảo mật, cấu hình · **Đợt 2** · commit `8929a7e`, `98487e4`, `23f7d8f`
+**Mảng:** bảo mật, cấu hình · **Đợt 2** · commit `ce575d0`, `2f48c10`, `fd089cd`
+
+**Kết quả:** body lớn trả `413` thay `500`; không lộ `X-Powered-By`; `429`, `503` có `Retry-After`; cấu hình sai không khởi động. Không làm chậm (±5%).
 
 ## 1. Header bảo mật (helmet)
 
 **Vấn đề:** response lộ `X-Powered-By: Express`, thiếu các header chống sniff MIME, nhúng iframe, ép HTTPS.
 
-**Code** — `src/main.ts`:
+**Code**: `src/main.ts`:
 
 ```ts
 app.use(
@@ -30,13 +32,13 @@ Thêm dependency `helmet`.
 
 **Code:**
 
-`src/main.ts` — API chỉ nhận JSON nhỏ:
+`src/main.ts`: API chỉ nhận JSON nhỏ:
 
 ```ts
 app.useBodyParser("json", { limit: "16kb" });
 ```
 
-`common/http/filters/global-exception.filter.ts` — lỗi 4xx từ middleware giữ nguyên mã:
+`common/http/filters/global-exception.filter.ts`: lỗi 4xx từ middleware giữ nguyên mã:
 
 ```ts
 const httpError = exception as { status?: unknown; expose?: unknown; message?: unknown };
@@ -79,7 +81,7 @@ Sau: khai báo trong `env.schema.ts` (`@IsInt() @Min(1) @Max(97)`, mặc định
 
 Không đổi. Nest không bật CORS mặc định → trình duyệt ở domain khác không gọi được API. Đây đã là cấu hình an toàn.
 
-## Test
+## Kiểm tra
 
 | Loại | Kiểm tra |
 | :--- | :--- |
