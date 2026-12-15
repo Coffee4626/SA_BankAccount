@@ -1,0 +1,44 @@
+{
+  "mode": "full",
+  "targets": [
+    {
+      "label": "baseline",
+      "commit": "c347c921d77ba533cfacd8e180feccef720be013",
+      "env": {},
+      "only": [
+        "transfer",
+        "transfer_hot"
+      ]
+    },
+    {
+      "label": "current-pool10",
+      "commit": "a60a77f0177340a7a33250ad7594f664ffa609a6",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0",
+        "DB_POOL_MAX": "10"
+      },
+      "only": [
+        "transfer",
+        "transfer_hot"
+      ]
+    },
+    {
+      "label": "current-pool15",
+      "commit": "a60a77f0177340a7a33250ad7594f664ffa609a6",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0",
+        "DB_POOL_MAX": "15"
+      },
+      "only": [
+        "transfer",
+        "transfer_hot"
+      ]
+    }
+  ],
+  "per_service_runs": 90,
+  "all_services_runs": 0,
+  "ledger_ok": true,
+  "all_services_balances_ok": true,
+  "race": [],
+  "elapsed_min": 116.7
+}
