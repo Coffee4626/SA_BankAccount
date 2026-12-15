@@ -22,6 +22,17 @@ export class Paginated<T> {
     public readonly page: number,
     public readonly limit: number,
     public readonly total: number,
+    /** Có khi endpoint hỗ trợ phân trang con trỏ: chuỗi để lấy trang sau, null = hết. */
+    public readonly nextCursor?: string | null,
+  ) {}
+}
+
+/** Trang theo con trỏ: không có page, total (không chạy COUNT). */
+export class CursorPaginated<T> {
+  constructor(
+    public readonly items: T[],
+    public readonly limit: number,
+    public readonly nextCursor: string | null,
   ) {}
 }
 
@@ -29,10 +40,11 @@ interface SuccessEnvelope {
   success: true;
   data: unknown;
   pagination?: {
-    page: number;
+    page?: number;
     limit: number;
-    total: number;
-    totalPages: number;
+    total?: number;
+    totalPages?: number;
+    nextCursor?: string | null;
   };
   meta: { requestId: string };
 }
@@ -58,7 +70,18 @@ export class ResponseEnvelopeInterceptor implements NestInterceptor {
               limit: result.limit,
               total: result.total,
               totalPages: Math.max(1, Math.ceil(result.total / result.limit)),
+              ...(result.nextCursor === undefined ? {} : { nextCursor: result.nextCursor }),
             },
+            meta: { requestId },
+          };
+          return envelope;
+        }
+
+        if (result instanceof CursorPaginated) {
+          const envelope: SuccessEnvelope = {
+            success: true,
+            data: result.items,
+            pagination: { limit: result.limit, nextCursor: result.nextCursor },
             meta: { requestId },
           };
           return envelope;

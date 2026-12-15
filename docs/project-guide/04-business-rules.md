@@ -65,10 +65,10 @@ Thứ tự xử lý replay:
 
 1. Tra đích bằng số tài khoản và loại trường hợp nguồn trùng đích.
 2. Khóa hai account, xác minh quyền sở hữu nguồn.
-3. Tra transfer cũ theo nguồn và key; nếu có thì trả kết quả cũ.
+3. Tra transfer cũ theo nguồn và key; nếu có và cùng đích, `amount`, `description` thì trả kết quả cũ, nếu khác thì trả `409 IDEMPOTENCY_KEY_REUSED`.
 4. Chỉ với transfer mới mới kiểm tra trạng thái nguồn/đích, số dư và thực hiện ghi.
 
-Replay cùng payload có thể thành công sau khi nguồn hoặc đích đã đóng. Đổi đích sang số không tồn tại hoặc nguồn trùng đích có thể gây lỗi trước bước tìm key. Khi các bước kiểm tra đầu thành công, hệ thống tìm kết quả theo nguồn và key, không so sánh payload; do đó payload khác vẫn có thể nhận lại transfer cũ.
+Replay cùng payload có thể thành công sau khi nguồn hoặc đích đã đóng. Đổi đích sang số không tồn tại hoặc nguồn trùng đích có thể gây lỗi trước bước tìm key. Dùng lại key cho một yêu cầu khác không bao giờ được báo thành công.
 
 Nạp/rút và mở tài khoản xử lý mỗi POST như một yêu cầu riêng. Gửi lại request có thể tạo thêm giao dịch hoặc tài khoản. Nếu mất phản hồi, kiểm tra dữ liệu và lịch sử trước khi thao tác lại.
 

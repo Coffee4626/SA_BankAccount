@@ -11,20 +11,28 @@ export const moneySchema: SchemaObject = { type: 'string', pattern: '^\\d+$', ex
 const metaSchema = objectSchema({ requestId: uuidSchema });
 const headers = { 'X-Request-Id': { description: 'Mã truy vết của request.', schema: uuidSchema } };
 
-/** Matches ResponseEnvelopeInterceptor, including the empty 204 response. */
-export function successResponse(status: number, description: string, data?: SchemaObject, paginated = false): ApiResponseOptions {
+/**
+ * Matches ResponseEnvelopeInterceptor, including the empty 204 response.
+ * paginated: true = page/limit/total; 'cursor' = thêm nextCursor, page/total chỉ có khi không gửi cursor.
+ */
+export function successResponse(status: number, description: string, data?: SchemaObject, paginated: boolean | 'cursor' = false): ApiResponseOptions {
   if (status === 204) return { status, description, headers };
   const properties: Record<string, SchemaObject> = {
     success: { type: 'boolean', enum: [true] },
     data: paginated ? { type: 'array', items: data! } : data!,
     meta: metaSchema,
   };
-  if (paginated) properties.pagination = objectSchema({
+  const pageFields: Record<string, SchemaObject> = {
     page: { type: 'integer', minimum: 1, example: 1 },
     limit: { type: 'integer', minimum: 1, maximum: 100, example: 20 },
     total: { type: 'integer', minimum: 0, example: 0 },
     totalPages: { type: 'integer', minimum: 1, example: 1 },
-  });
+  };
+  if (paginated === true) properties.pagination = objectSchema(pageFields);
+  if (paginated === 'cursor') properties.pagination = objectSchema({
+    ...pageFields,
+    nextCursor: { type: 'string', nullable: true, description: 'Gửi vào query cursor để lấy trang sau. null = hết.' },
+  }, ['limit', 'nextCursor']);
   return { status, description, headers, schema: objectSchema(properties) };
 }
 

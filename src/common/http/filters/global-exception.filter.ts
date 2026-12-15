@@ -58,6 +58,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         },
         meta: { requestId },
       };
+      if (exception.retryAfterSeconds !== undefined) {
+        response.setHeader(
+          "Retry-After",
+          String(Math.max(1, Math.ceil(exception.retryAfterSeconds))),
+        );
+      }
       response.status(exception.httpStatus).json(body);
       return;
     }
@@ -76,6 +82,28 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         meta: { requestId },
       };
       response.status(status).json(body);
+      return;
+    }
+
+    // Lỗi 4xx từ middleware Express (body-parser): JSON sai cú pháp (400), body quá lớn (413)...
+    // Thư viện http-errors đánh dấu expose = true khi message an toàn để trả cho client.
+    const httpError = exception as { status?: unknown; expose?: unknown; message?: unknown };
+    if (
+      typeof httpError?.status === "number" &&
+      httpError.status >= 400 &&
+      httpError.status < 500 &&
+      httpError.expose === true
+    ) {
+      this.logger.warn(`[${requestId}] HttpError ${httpError.status}: ${String(httpError.message)}`);
+      const body: ErrorEnvelope = {
+        success: false,
+        error: {
+          code: httpError.status === 413 ? "PAYLOAD_TOO_LARGE" : "BAD_REQUEST",
+          message: String(httpError.message),
+        },
+        meta: { requestId },
+      };
+      response.status(httpError.status).json(body);
       return;
     }
 

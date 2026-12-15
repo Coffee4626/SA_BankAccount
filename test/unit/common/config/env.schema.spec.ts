@@ -7,7 +7,7 @@ describe('validateEnv', () => {
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
     JWT_ACCESS_SECRET: 'super-secret-key-123',
     JWT_ACCESS_TTL: '60m',
-    BCRYPT_ROUNDS: '12',
+    BCRYPT_ROUNDS: '10',
   };
 
   it('pass với config hợp lệ', () => {
@@ -90,11 +90,24 @@ describe('validateEnv', () => {
   });
 
   describe('JWT_ACCESS_TTL', () => {
-    it('có giá trị mặc định "60m"', () => {
+    it('có giá trị mặc định "15m"', () => {
       const config = { ...validConfig };
       delete (config as any).JWT_ACCESS_TTL;
       const result = validateEnv(config);
-      expect(result.JWT_ACCESS_TTL).toBe('60m');
+      expect(result.JWT_ACCESS_TTL).toBe('15m');
+    });
+
+    it('từ chối định dạng không đọc được (chỉ nhận số giây hoặc số + s/m/h/d)', () => {
+      expect(() => validateEnv({ ...validConfig, JWT_ACCESS_TTL: '2 days' })).toThrow(/JWT_ACCESS_TTL/);
+      expect(() => validateEnv({ ...validConfig, JWT_ACCESS_TTL: '900' })).not.toThrow();
+    });
+  });
+
+  describe('JWT_REFRESH_TTL_DAYS', () => {
+    it('mặc định 7, giới hạn 1–90', () => {
+      expect(validateEnv(validConfig).JWT_REFRESH_TTL_DAYS).toBe(7);
+      expect(() => validateEnv({ ...validConfig, JWT_REFRESH_TTL_DAYS: '0' })).toThrow(/JWT_REFRESH_TTL_DAYS/);
+      expect(() => validateEnv({ ...validConfig, JWT_REFRESH_TTL_DAYS: '91' })).toThrow(/JWT_REFRESH_TTL_DAYS/);
     });
 
     it('chấp nhận custom TTL', () => {
@@ -105,11 +118,11 @@ describe('validateEnv', () => {
   });
 
   describe('BCRYPT_ROUNDS', () => {
-    it('có giá trị mặc định 12', () => {
+    it('có giá trị mặc định 10', () => {
       const config = { ...validConfig };
       delete (config as any).BCRYPT_ROUNDS;
       const result = validateEnv(config);
-      expect(result.BCRYPT_ROUNDS).toBe(12);
+      expect(result.BCRYPT_ROUNDS).toBe(10);
     });
 
     it('chấp nhận BCRYPT_ROUNDS từ 4-15', () => {
@@ -127,4 +140,29 @@ describe('validateEnv', () => {
       expect(() => validateEnv(config)).toThrow('Invalid environment variables');
     });
   });
+
+  describe('API_WORKERS, REDIS_URL', () => {
+    it('mặc định 1 tiến trình, không cần Redis', () => {
+      expect(validateEnv(validConfig)).toEqual(expect.objectContaining({ API_WORKERS: 1, REDIS_URL: undefined }));
+    });
+
+    it('nhiều tiến trình mà thiếu REDIS_URL → lỗi', () => {
+      expect(() => validateEnv({ ...validConfig, API_WORKERS: '4' })).toThrow('REDIS_URL: required when API_WORKERS > 1');
+    });
+
+    it('nhiều tiến trình có REDIS_URL → hợp lệ', () => {
+      const env = validateEnv({ ...validConfig, API_WORKERS: '4', REDIS_URL: 'redis://localhost:6379' });
+      expect(env.API_WORKERS).toBe(4);
+    });
+
+    it('API_WORKERS × DB_POOL_MAX > 97 → lỗi', () => {
+      expect(() => validateEnv({ ...validConfig, API_WORKERS: '7', DB_POOL_MAX: '15', REDIS_URL: 'redis://r:6379' }))
+        .toThrow('API_WORKERS × DB_POOL_MAX = 105 > 97');
+    });
+
+    it('REDIS_URL sai định dạng → lỗi', () => {
+      expect(() => validateEnv({ ...validConfig, REDIS_URL: 'localhost:6379' })).toThrow('REDIS_URL');
+    });
+  });
 });
+

@@ -10,6 +10,8 @@ import { UNIT_OF_WORK, UnitOfWorkPort } from "./application/ports/unit-of-work.p
 import { TRANSACTION_QUERY, TransactionQueryPort } from "./application/ports/transaction-query.port";
 import { PrismaUnitOfWork } from "./infrastructure/persistence/prisma-unit-of-work";
 import { PrismaTransactionQuery } from "./infrastructure/persistence/prisma-transaction-query";
+import { AUDIT_LOG, AuditLogPort } from "./application/ports/audit-log.port";
+import { PrismaAuditLog } from "./infrastructure/persistence/prisma-audit-log";
 
 @Module({
   imports: [PrismaModule],
@@ -27,19 +29,23 @@ import { PrismaTransactionQuery } from "./infrastructure/persistence/prisma-tran
       useClass: PrismaTransactionQuery,
     },
     {
+      provide: AUDIT_LOG,
+      useClass: PrismaAuditLog,
+    },
+    {
       provide: DepositMoneyUseCase,
-      useFactory: (uow: UnitOfWorkPort) => new DepositMoneyUseCase(uow),
-      inject: [UNIT_OF_WORK],
+      useFactory: (uow: UnitOfWorkPort, audit: AuditLogPort) => new DepositMoneyUseCase(uow, audit),
+      inject: [UNIT_OF_WORK, AUDIT_LOG],
     },
     {
       provide: WithdrawMoneyUseCase,
-      useFactory: (uow: UnitOfWorkPort) => new WithdrawMoneyUseCase(uow),
-      inject: [UNIT_OF_WORK],
+      useFactory: (uow: UnitOfWorkPort, audit: AuditLogPort) => new WithdrawMoneyUseCase(uow, audit),
+      inject: [UNIT_OF_WORK, AUDIT_LOG],
     },
     {
       provide: TransferMoneyUseCase,
-      useFactory: (uow: UnitOfWorkPort) => new TransferMoneyUseCase(uow),
-      inject: [UNIT_OF_WORK],
+      useFactory: (uow: UnitOfWorkPort, audit: AuditLogPort) => new TransferMoneyUseCase(uow, audit),
+      inject: [UNIT_OF_WORK, AUDIT_LOG],
     },
     {
       provide: GetTransactionHistoryUseCase,

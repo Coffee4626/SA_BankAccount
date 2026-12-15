@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
+import { RedisModule } from "@src/infrastructure/redis";
 import { PrismaModule } from "@src/infrastructure/prisma";
 import { IdentityModule } from "@src/modules/identity/identity.module";
 import { AccountsModule } from "@src/modules/accounts/accounts.module";
@@ -12,6 +13,8 @@ import {
   appConfig,
   jwtConfig,
   databaseConfig,
+  securityConfig,
+  redisConfig,
 } from "@src/common/config";
 
 @Module({
@@ -19,10 +22,11 @@ import {
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnv,
-      load: [appConfig, jwtConfig, databaseConfig],
+      load: [appConfig, jwtConfig, databaseConfig, securityConfig, redisConfig],
     }),
     ObservabilityModule,
     PrismaModule,
+    RedisModule,
     IdentityModule,
     AccountsModule,
     MoneyMovementModule,

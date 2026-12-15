@@ -1,7 +1,11 @@
+import { InMemoryLoginAttempts } from '@src/modules/identity/infrastructure/security/in-memory-login-attempts';
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { config as loadEnv } from 'dotenv';
 import { describe, beforeAll, afterAll, afterEach, it, expect, jest } from '@jest/globals';
+import { InMemoryRevokedSessions } from '@src/modules/identity/infrastructure/security/in-memory-revoked-sessions';
+import { PrismaSessionRepository } from '@src/modules/identity/infrastructure/persistence/prisma-session.repository';
+import { SessionIssuer } from '@src/modules/identity/application/use-cases/session-issuer';
 
 import type { LoggerService } from '@src/common/observability/logger.service';
 import { PrismaService } from '@src/infrastructure/prisma/prisma.service';
@@ -35,6 +39,9 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
   let registerUseCase: RegisterUserUseCase;
   let loginUseCase: LoginUseCase;
   let jwtTokenService: JwtTokenService;
+  let revokedSessions: InMemoryRevokedSessions;
+  let sessionRepository: PrismaSessionRepository;
+  let sessionIssuer: SessionIssuer;
 
   let openAccountUseCase: OpenAccountUseCase;
   let closeAccountUseCase: CloseAccountUseCase;
@@ -71,13 +78,21 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
     await prisma.$connect();
 
     const userRepository = new PrismaUserRepository(prisma);
-    const passwordHasher = new BcryptPasswordHasher({ bcryptRounds: 4 } as any);
+    const passwordHasher = new BcryptPasswordHasher({
+      bcryptRounds: 4,
+      bcryptMaxConcurrent: 0, // tat bulkhead trong test
+      bcryptMaxQueue: 0,
+      bcryptQueueTimeoutMs: 500,
+    } as any);
+    revokedSessions = new InMemoryRevokedSessions(15 * 60_000);
     jwtTokenService = new JwtTokenService({
       accessSecret: 'full-flow-integration-test-secret-min-32-chars!',
       accessTtl: '15m',
-    } as any);
+    }, revokedSessions);
+    sessionRepository = new PrismaSessionRepository(prisma);
+    sessionIssuer = new SessionIssuer(sessionRepository, jwtTokenService, 7);
     registerUseCase = new RegisterUserUseCase(userRepository, passwordHasher);
-    loginUseCase = new LoginUseCase(userRepository, passwordHasher, jwtTokenService);
+    loginUseCase = new LoginUseCase(userRepository, passwordHasher, sessionIssuer, new InMemoryLoginAttempts({ loginMaxFailures: 0, loginLockSeconds: 900 }));
 
     const accountRepository = new PrismaAccountRepository(prisma);
     openAccountUseCase = new OpenAccountUseCase(accountRepository);
@@ -191,7 +206,7 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
     // -------------------------------------------------------------------------
     // 4. UC-05: Alice nạp thêm 400k tiền mặt vào tài khoản
     // -------------------------------------------------------------------------
-    const depositTx = await depositUseCase.execute({
+    const { transaction: depositTx } = await depositUseCase.execute({
       accountId: aliceAccount.id,
       userId: aliceUser.id,
       amount: '400000',
@@ -204,7 +219,7 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
     // -------------------------------------------------------------------------
     // 5. UC-06: Alice rút 100k tiền mặt
     // -------------------------------------------------------------------------
-    const withdrawTx = await withdrawUseCase.execute({
+    const { transaction: withdrawTx } = await withdrawUseCase.execute({
       accountId: aliceAccount.id,
       userId: aliceUser.id,
       amount: '100000',
@@ -259,7 +274,7 @@ describe('Full Banking Flow Integration Test (All Use Cases UC-01 to UC-08)', ()
     // -------------------------------------------------------------------------
     // 9. UC-06: Alice rút nốt 150k về 0đ
     // -------------------------------------------------------------------------
-    const finalWithdraw = await withdrawUseCase.execute({
+    const { transaction: finalWithdraw } = await withdrawUseCase.execute({
       accountId: aliceAccount.id,
       userId: aliceUser.id,
       amount: '150000',

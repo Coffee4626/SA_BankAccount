@@ -42,6 +42,24 @@ enum TransferStatus {
   COMPLETED
 }
 
+enum SessionRevokeReason {
+  LOGOUT
+  LOGOUT_ALL
+  REUSE_DETECTED
+}
+
+enum AuditAction {
+  CASH_DEPOSIT
+  CASH_WITHDRAWAL
+  TRANSFER
+}
+
+enum AuditOutcome {
+  SUCCEEDED
+  REPLAYED
+  REJECTED
+}
+
 // ---------------------------------------------------------------------------
 // Models
 // ---------------------------------------------------------------------------
@@ -56,6 +74,7 @@ model User {
 
   accounts  BankAccount[]
   transfers Transfer[]
+  sessions  AuthSession[]
 
   @@map("users")
 }
@@ -92,12 +111,15 @@ model FinancialTransaction {
   balanceAfter    Decimal           @map("balance_after") @db.Decimal(18, 0)
   status          TransactionStatus @default(COMPLETED)
   description     String?           @db.VarChar(250)
+  // Chỉ có ở nạp/rút gửi kèm header Idempotency-Key. NULL không bị ràng buộc unique.
+  idempotencyKey  String?           @map("idempotency_key") @db.VarChar(128)
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
 
   account  BankAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
   transfer Transfer?   @relation(fields: [transferId], references: [id])
 
   @@unique([transferId, transactionType], name: "uq_transfer_transaction_type")
+  @@unique([accountId, idempotencyKey], name: "uq_transaction_idempotency")
   @@index([accountId, createdAt(sort: Desc), id(sort: Desc)], name: "idx_transactions_account_created")
   @@map("financial_transactions")
 }
@@ -120,4 +142,66 @@ model Transfer {
 
   @@unique([sourceAccountId, idempotencyKey], name: "uq_transfer_idempotency")
   @@map("transfers")
+}
+
+// Một lần đăng nhập = một phiên. Access token mang id phiên (claim sid);
+// thu hồi phiên thì access token và refresh token của phiên đó cùng hết hiệu lực.
+model AuthSession {
+  id           String               @id @default(uuid())
+  userId       String               @map("user_id")
+  ip           String?              @db.VarChar(64)
+  userAgent    String?              @map("user_agent") @db.VarChar(256)
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  revokedAt    DateTime?            @map("revoked_at") @db.Timestamptz
+  revokeReason SessionRevokeReason? @map("revoke_reason")
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@index([revokedAt])
+  @@map("auth_sessions")
+}
+
+// Refresh token chỉ lưu SHA-256, không lưu token gốc. Mỗi token dùng được 1 lần:
+// đổi token → đánh dấu used_at, cấp token mới cùng phiên.
+model RefreshToken {
+  id        String    @id @default(uuid())
+  sessionId String    @map("session_id")
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+// Nhật ký kiểm toán giao dịch tiền: ai, làm gì, từ IP nào, kết quả ra sao.
+// Chỉ thêm, không sửa/xoá (trigger trong migration chặn UPDATE/DELETE).
+// Không có khoá ngoại: request bị từ chối có thể mang id tài khoản không tồn tại,
+// và dòng nhật ký phải còn kể cả khi dữ liệu gốc thay đổi.
+model AuditLog {
+  id             BigInt       @id @default(autoincrement())
+  action         AuditAction
+  outcome        AuditOutcome
+  userId         String       @map("user_id")
+  accountId      String?      @map("account_id")
+  // Chuyển tiền: số tài khoản nhận (client gửi số tài khoản, không gửi id).
+  counterparty   String?
+  amount         Decimal?     @db.Decimal(18, 0)
+  // Id giao dịch (nạp/rút) hoặc id lệnh chuyển. NULL khi bị từ chối.
+  referenceId    String?      @map("reference_id")
+  errorCode      String?      @map("error_code") @db.VarChar(64)
+  idempotencyKey String?      @map("idempotency_key") @db.VarChar(128)
+  ip             String?      @db.VarChar(64)
+  userAgent      String?      @map("user_agent") @db.VarChar(256)
+  requestId      String?      @map("request_id") @db.VarChar(64)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, createdAt(sort: Desc)], name: "idx_audit_user_created")
+  @@index([accountId, createdAt(sort: Desc)], name: "idx_audit_account_created")
+  @@map("audit_logs")
 }
