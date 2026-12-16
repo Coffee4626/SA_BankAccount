@@ -2,14 +2,14 @@
 
 ## Tóm tắt
 
-Phase 1 là hệ thống ngân hàng của một nhóm khác (`HUY-TD16/SA_BankAccount`), viết bằng NestJS, Prisma và PostgreSQL. Hệ thống chạy đúng các nghiệp vụ cơ bản nhưng còn những vấn đề nghiêm trọng ở cả bốn mảng:
+Phase 1 là hệ thống ngân hàng viết bằng NestJS, Prisma và PostgreSQL. Hệ thống chạy đúng các nghiệp vụ cơ bản nhưng có 1 số vấn đề nghiêm trọng ở bốn mảng:
 
 - **Tốc độ:** mật khẩu băm bcrypt 12 vòng làm đăng nhập kẹt ở khoảng 11 lần/giây và chiếm hết 4 lõi CPU. API chạy một tiến trình Node nên các chức năng khác dừng ở mức 1 lõi.
 - **Chịu tải:** khi nhiều người đăng nhập, bcrypt lấy hết CPU, xem tài khoản và chuyển tiền chậm theo.
 - **Bảo mật:** không giới hạn số lần thử mật khẩu, token không thu hồi được, không có nhật ký ai đã nạp, rút, chuyển tiền.
 - **Nghiệp vụ:** gửi lại lệnh chuyển cùng `Idempotency-Key` nhưng khác số tiền vẫn nhận `200`; nạp, rút gửi lại khi mạng rớt thì bị trừ hai lần.
 
-Nhóm xử lý các vấn đề này qua 4 đợt. Các kỹ thuật chính là: hạ bcrypt còn 10 vòng kèm **bulkhead** giới hạn số phép băm chạy cùng lúc; ghi số dư, sổ cái và nhật ký trong **một câu SQL (CTE)**; **`Idempotency-Key`** cho mọi lệnh tiền; **refresh token** dùng một lần và **nhật ký kiểm toán** chỉ thêm; chạy API nhiều tiến trình bằng **Node cluster**, chia sẻ trạng thái bảo mật qua **Redis** (Lua, pub/sub); **phân trang bằng con trỏ**.
+Nhóm xử lý các vấn đề này theo 4 đợt chính. Các kỹ thuật chính là: hạ bcrypt còn 10 vòng kèm **bulkhead** giới hạn số phép băm chạy cùng lúc; ghi số dư, sổ cái và nhật ký trong **một câu SQL (CTE)**; **`Idempotency-Key`** cho mọi lệnh tiền; **refresh token** dùng một lần và **nhật ký kiểm toán** chỉ thêm; chạy API nhiều tiến trình bằng **Node cluster**, chia sẻ trạng thái bảo mật qua **Redis** (Lua, pub/sub); **phân trang bằng con trỏ**.
 
 Mọi số đo dùng lại nguyên setting của Phase 1 trên Kaggle. So với bản ngay trước mỗi đợt, đăng nhập của một người nhanh hơn 74%, toàn hệ thống phục vụ thêm 88% request, rút và chuyển tiền tăng 45% và 68%, chạy 4 tiến trình thì xem danh sách tăng 47% (Hình 1). Số dư khớp sổ cái ở mọi lượt đo. Có một kết quả âm: trên máy 4 lõi dùng chung với PostgreSQL, 4 tiến trình làm tải hỗn hợp chậm đi. Một lần đo bổ sung cho thấy 2 tiến trình giữ được phần tăng của từng chức năng mà tải hỗn hợp vẫn nhanh hơn 1 tiến trình 7%, nên nhóm chọn 2 tiến trình làm mặc định.
 
@@ -171,18 +171,7 @@ Mỗi đợt đều thêm test cho đúng thay đổi của đợt đó, chạy 
 
 Các cải tiến trên còn một số giới hạn. Nhóm xếp chúng theo cùng tiêu chí đã dùng để chọn việc cho từng đợt (mất tiền hoặc lộ dữ liệu trước, rồi chỗ nghẽn đã đo được, rồi việc nhỏ); chi tiết ở [03-huong-phat-trien.md](03-huong-phat-trien.md).
 
-| Giới hạn | Hướng xử lý |
-| :--- | :--- |
-| Nhiều tiến trình làm p95 dài ra 1,5–2,8 lần khi nhiều lệnh cùng ghi vào một tài khoản | Xếp hàng lệnh ghi theo từng tài khoản trước khi vào DB |
-| Bulkhead tính riêng từng tiến trình; đổi `API_WORKERS` phải tự chia lại `BCRYPT_MAX_CONCURRENT` | Bulkhead dùng chung qua Redis, hoặc tự chia theo số tiến trình |
-| Số tiến trình tốt nhất chỉ đo trên máy 4 lõi chung DB | Đo lại khi tách DB, k6 ra máy riêng |
-| Nhiều instance vượt giới hạn 97 kết nối PostgreSQL | PgBouncer |
-| Redis 1 node, không lưu xuống đĩa | Redis Sentinel hoặc dịch vụ có sao lưu |
-| Phân trang con trỏ chưa đo tải (dữ liệu đo chỉ có vài dòng mỗi tài khoản) | Đo với tài khoản có hàng nghìn giao dịch |
-
 ## 6. Cấu trúc tài liệu
-
-Nên đọc theo thứ tự: README, rồi [01](01-cach-do.md) và [02](02-ket-qua-do.md), sau đó trang cải tiến cần xem.
 
 | Trang | Nội dung |
 | :--- | :--- |
