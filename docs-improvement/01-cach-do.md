@@ -1,24 +1,28 @@
 # Cách đo
 
+Trang này mô tả cách nhóm đo hiệu năng: chỉ số dùng, setting, sáu lần đo và nội dung từng phần đo. Nguyên tắc chung là dùng lại nguyên setting của Phase 1 để so sánh công bằng, và chỉ thêm những gì cần để thấy chỗ nghẽn mới (thêm mức người dùng, thêm workload chuyển tiền, thêm phần đo toàn hệ thống).
+
 ## 1. Chỉ số
+
+Nhóm dùng lại các chỉ số của Phase 1 và thêm ba chỉ số để tách các loại lỗi và kiểm tính đúng của tiền.
 
 | Chỉ số | Nghĩa | Tốt khi |
 | :--- | :--- | :--- |
-| **VU** | Người dùng ảo của k6. Gửi request → đợi trả lời → nghỉ 0,1 s → lặp. Không phải request/giây. | — |
+| **VU** | Người dùng ảo của k6. Gửi request → đợi trả lời → nghỉ 0,1 s → lặp. Không phải request/giây. | |
 | **RPS** | Request trả lời được mỗi giây, tính cả lỗi (cách tính của Phase 1). | Cao |
 | **RPS thành công** | Chỉ request trả đúng kết quả. | Cao |
 | **p50 / p95 / p99** | Thời gian trả lời (ms). p95: 95% request nhanh hơn mức này. | Thấp |
 | **Lỗi (%)** | Request sai mã HTTP hoặc sai nội dung. Ngưỡng Phase 1: < 1%. | Thấp |
 | **503 (%)** | Request bị bulkhead từ chối (`AUTH_CAPACITY_EXCEEDED`). Tách khỏi lỗi khác. | Tuỳ mục tiêu |
-| **CPU API (%)** | CPU của tiến trình Node.js, lấy mẫu mỗi giây. 100% = 1 lõi, tối đa ~400%. | Thấp ở cùng RPS |
-| **RAM API (MiB)** | Bộ nhớ lớn nhất trong lượt đo. | Thấp |
+| **CPU API (%)** | CPU của tiến trình Node.js, lấy mẫu mỗi giây. 100% = 1 lõi, tối đa ~400%. Chạy nhiều tiến trình (đợt 4): cộng tiến trình chính và mọi tiến trình con. | Thấp ở cùng RPS |
+| **RAM API (MiB)** | Bộ nhớ lớn nhất trong lượt đo. Nhiều tiến trình: cộng tất cả. | Thấp |
 | **Đối soát số dư** | Sau mỗi lượt, số dư và số dòng sổ cái phải khớp số request thành công. Lệch → bỏ lượt. | Luôn khớp |
 
 Mỗi cấu hình chạy 3 lần, lấy **trung vị**.
 
 ## 2. Setting
 
-Mượn nguyên Phase 1 (`test/performance/protocol.json`). Nhóm chỉ thêm workload và mức VU.
+Setting mượn nguyên Phase 1 (`test/performance/protocol.json`). Nhóm chỉ thêm workload, mức VU và cấu hình nhiều tiến trình cho đợt 4. Cột "Nguồn" ghi rõ mục nào là của Phase 1, mục nào nhóm thêm.
 
 | Hạng mục | Giá trị | Nguồn |
 | :--- | :--- | :--- |
@@ -26,8 +30,9 @@ Mượn nguyên Phase 1 (`test/performance/protocol.json`). Nhóm chỉ thêm wo
 | Bố trí | API, PostgreSQL, k6 chung một máy | Phase 1 |
 | Phần mềm | Node.js 24.22.0, PostgreSQL 15, k6 1.3.0 | Phase 1 |
 | Ứng dụng | `NODE_ENV=production`, `UV_THREADPOOL_SIZE=4` | Phase 1 |
+| `API_WORKERS`, Redis (đợt 4) | Ghi rõ trong từng lần đo; Redis chạy cùng máy | Nhóm thêm |
 | `BCRYPT_ROUNDS`, `DB_POOL_MAX`, bulkhead | Không đặt → mỗi bản dùng mặc định của nó (gốc: 12, 10, không có; cải tiến: 10, 15, 2) | Đo đúng thứ chạy thật |
-| `AUTH_RATE_LIMIT_PER_MINUTE` (đợt 2) | `0` (tắt) | k6 thay nhiều người bằng 1 IP; bật thì gần như mọi login bị `429`, không đo được năng lực xử lý. Tác dụng của giới hạn kiểm bằng e2e |
+| `AUTH_RATE_LIMIT_PER_MINUTE` (từ đợt 2) | `0` (tắt) | k6 thay nhiều người bằng 1 IP; bật thì gần như mọi login bị `429`, không đo được năng lực xử lý. Tác dụng của giới hạn kiểm bằng e2e |
 | Dữ liệu | 1 user, 20 tài khoản × 1 tỷ VND, tạo lại mỗi lượt | Phase 1 |
 | Một lượt | 10 s làm nóng + 60 s đo, nghỉ 2 s | Phase 1 |
 | Lặp | 3 lần, lần chẵn đảo thứ tự | Phase 1 |
@@ -36,20 +41,30 @@ Mượn nguyên Phase 1 (`test/performance/protocol.json`). Nhóm chỉ thêm wo
 
 Cấu hình đầy đủ: [`protocol-improvement.json`](../test/performance/protocol-improvement.json).
 
-## 3. Phiên bản được đo
+## 3. Các lần đo
 
-| Nhãn | Commit | Nội dung |
-| :--- | :--- | :--- |
-| `baseline` | `c347c92` | Bản gốc |
-| `improved` | `426620d` | Đợt 1: bcrypt 10 vòng, pool 15, gộp SQL chuyển tiền, bulkhead, idempotency chuyển tiền |
-| `improved-v2` | `e8c0e9a` | Đợt 2: thêm bảo mật, idempotency nạp/rút |
-| `improved-no-bulkhead` | `e8c0e9a` | Đợt 2, tắt bulkhead — chỉ đo login, để tách tác dụng của bulkhead |
+Nhóm đo tổng cộng 6 lần, mỗi lần là 1 session Kaggle (Hình 1). Các phiên bản trong cùng lần đo chạy xen kẽ trên cùng máy. Máy Kaggle lệch tới ~12% giữa các session, nên **chỉ so các phiên bản trong cùng một lần đo**. Mỗi phiên bản dùng migration của chính nó.
 
-Cả 4 chạy trong **cùng một session Kaggle**; mỗi lần lặp đổi thứ tự. Mỗi phiên bản dùng migration của chính nó.
+| Lần | Đợt | Phiên bản (commit) | Phần | Notebook | Số liệu |
+| :---: | :--- | :--- | :---: | :--- | :--- |
+| 1 | 1, 2 | Bản gốc `c347c92`; đợt 1 `fd35e1e`; đợt 2 `190dc12`; đợt 2 tắt bulkhead | A, B, C | [improvement-load-test](notebooks/improvement-load-test.ipynb) | [dot-1-2](ket-qua/dot-1-2/) |
+| 2 | 1, 2 | Bản gốc; hết đợt 2 `c453085` với pool 10 và 15 | C | [do-pool-10-15](notebooks/do-pool-10-15.ipynb) | [dot-1-2-pool](ket-qua/dot-1-2-pool/) |
+| 3 | 3 | Hết đợt 2 `c453085`; đợt 3 bản đầu `b67eb4d` | A, C | [do-chi-phi-dot-3](notebooks/do-chi-phi-dot-3.ipynb) | [dot-3-chi-phi](ket-qua/dot-3-chi-phi/) |
+| 4 | 3 | Hết đợt 2; đợt 3 bản đầu; hết đợt 3 `1a9386c` (ghi 1 câu SQL) | A, C | [do-ghi-1-cau-sql](notebooks/do-ghi-1-cau-sql.ipynb) | [dot-3-ghi-1-cau-sql](ket-qua/dot-3-ghi-1-cau-sql/) |
+| 5 | 4 | Bản gốc; hết đợt 3; đợt 4 `f7856fc` với 4 tiến trình | A, B, C | [do-dot-4](notebooks/do-dot-4.ipynb) | [dot-4](ket-qua/dot-4/) |
+| 6 | 4 | Hết đợt 3; đợt 4 với 2 tiến trình, 4 tiến trình, 4 tiến trình pool 4 | B, C | [do-dot-4-so-tien-trinh](notebooks/do-dot-4-so-tien-trinh.ipynb) | [dot-4-so-tien-trinh](ket-qua/dot-4-so-tien-trinh/) |
+
+Lần 1 đo đủ 4 phiên bản để có mốc chung. Các lần sau chỉ đo phiên bản cần so, luôn kèm bản ngay trước đợt đó.
+
+![Hình 1](images/hinh-cac-lan-do.png)
+
+**Hình 1: Sáu lần đo.** Mỗi hàng là một session Kaggle, chấm là phiên bản được đo, vàng là bản gốc. Chỉ so các phiên bản trên cùng một hàng.
 
 ## 4. Ba phần đo
 
-### A + C — từng chức năng
+Mỗi lần đo gồm một hoặc nhiều trong ba phần. Phần A và C đo từng chức năng riêng lẻ để tìm chỗ nghẽn của chức năng đó. Phần B chạy mọi chức năng cùng lúc để xem chúng giành tài nguyên của nhau thế nào.
+
+### A và C: từng chức năng
 
 Mỗi lượt một loại request. Script: [`k6-per-service.js`](../test/performance/k6-per-service.js).
 
@@ -66,7 +81,7 @@ Mỗi lượt một loại request. Script: [`k6-per-service.js`](../test/perfor
 
 Logic kiểm tra login/list/debit chép nguyên từ script Phase 1.
 
-### B — toàn hệ thống cùng lúc
+### B: toàn hệ thống cùng lúc
 
 Kịch bản của nhóm ([`kaggle-all-services.js`](../test/performance/kaggle-all-services.js)). 72 VU, 16 IP nguồn, 10 loại request song song:
 
@@ -78,7 +93,7 @@ Kịch bản của nhóm ([`kaggle-all-services.js`](../test/performance/kaggle-
 | open_account, close_account | 1 mỗi loại |
 
 Mục đích: xem các chức năng giành CPU của nhau. Có đo CPU API.
-Đợt 1 và đợt 2 chạy 3 cấu hình bulkhead: `2 / không hàng đợi` (mặc định lúc đo), `tắt`, `2 / hàng đợi 4` (mặc định mới sau đo).
+Lần 1 chạy 3 cấu hình bulkhead: `2 / không hàng đợi` (mặc định lúc đo), `tắt`, `2 / hàng đợi 4` (mặc định mới sau đo). Lần 5, 6 chạy thêm `1 / hàng đợi 2` vì đợt 4 tính bulkhead riêng từng tiến trình.
 
 ### Rút vượt số dư
 
@@ -86,12 +101,14 @@ Như Phase 1: tài khoản 100.000 VND, 20 request cùng rút 10.000. Phải đ�
 
 ## 5. Mốc so sánh
 
+Nhóm dùng hai mốc. Số Phase 1 chỉ để kiểm setting; mốc chính thức là bản gốc do nhóm tự đo lại.
+
 | Mốc | Là gì | Dùng để |
 | :--- | :--- | :--- |
 | **Số Phase 1** | Nhóm trước đo trên `a4a0f83` ([phase1-load-test.md](../docs/performance/phase1-load-test.md)) | Đối chiếu: bản gốc đo lại phải cùng cỡ số → setting dựng đúng |
 | **Baseline nhóm** | Bản gốc `c347c92` (code y hệt `a4a0f83`), nhóm tự đo | Mốc chính thức |
 
-Baseline và bản cải tiến luôn chạy **cùng một session Kaggle**.
+Mỗi lần đo luôn có bản ngay trước đợt đang đo, chạy trong cùng session ([§3](#3-các-lần-đo)).
 
 Số Phase 1 (trung vị 3 lần):
 
@@ -111,7 +128,7 @@ Số Phase 1 (trung vị 3 lần):
 
 ## 6. Các lần đo riêng trước đây
 
-Không so trực tiếp được với Phase 1:
+Trước khi dựng lại setting Phase 1, nhóm có hai lần đo nhanh để chọn tham số. Hai lần này khác setting nên không so trực tiếp được với Phase 1:
 
 | Lần đo | Khác Phase 1 |
 | :--- | :--- |
@@ -120,4 +137,4 @@ Không so trực tiếp được với Phase 1:
 
 ## 7. Chạy lại
 
-[`notebooks/README.md`](notebooks/README.md).
+Mọi lần đo chạy lại được từ notebook; hướng dẫn ở [`notebooks/README.md`](notebooks/README.md). Hình trong tài liệu vẽ lại bằng [`scripts/ve_hinh.py`](scripts/ve_hinh.py).

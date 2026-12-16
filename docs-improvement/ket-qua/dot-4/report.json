@@ -9,7 +9,7 @@
     },
     {
       "label": "round3",
-      "commit": "4bbd8291a45896829b32db4f10e4ca803c840838",
+      "commit": "1a9386cea47b0d93c7bed08e5c6750bb18a63c4b",
       "env": {
         "AUTH_RATE_LIMIT_PER_MINUTE": "0"
       },
@@ -17,7 +17,7 @@
     },
     {
       "label": "round4",
-      "commit": "a602b02dee56eefea065ec4ede2a93d70ebbc899",
+      "commit": "f7856fccee1720110ec9be4e5b41847d97f68cae",
       "env": {
         "AUTH_RATE_LIMIT_PER_MINUTE": "0",
         "API_WORKERS": "4",

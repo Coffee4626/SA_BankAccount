@@ -12,7 +12,7 @@
     },
     {
       "label": "current-pool10",
-      "commit": "a60a77f0177340a7a33250ad7594f664ffa609a6",
+      "commit": "c45308585a6feea5acc6bccbe67c98945f7deefc",
       "env": {
         "AUTH_RATE_LIMIT_PER_MINUTE": "0",
         "DB_POOL_MAX": "10"
@@ -24,7 +24,7 @@
     },
     {
       "label": "current-pool15",
-      "commit": "a60a77f0177340a7a33250ad7594f664ffa609a6",
+      "commit": "c45308585a6feea5acc6bccbe67c98945f7deefc",
       "env": {
         "AUTH_RATE_LIMIT_PER_MINUTE": "0",
         "DB_POOL_MAX": "15"

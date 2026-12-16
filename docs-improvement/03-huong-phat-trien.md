@@ -1,5 +1,7 @@
 # Hướng phát triển tiếp theo
 
+Trang này nêu cách nhóm chọn việc cho từng đợt và những việc còn lại sau đợt 4. Việc còn lại được xếp theo cùng tiêu chí đã dùng cho đợt 2, 3, 4.
+
 ## 1. Cách xếp thứ tự
 
 Theo thứ tự quan trọng:
@@ -11,38 +13,22 @@ Theo thứ tự quan trọng:
 
 ## 2. Việc tiếp theo
 
-| Thứ tự | Việc | Mảng | Vì sao | Công sức |
-| :---: | :--- | :--- | :--- | :---: |
-| 1 | Chạy nhiều tiến trình API (Node cluster hoặc nhiều instance) | Chịu tải | list và transfer kín 1 lõi CPU (≈100%) trong khi máy có 4 lõi ([02 §6](02-ket-qua-do.md#6-kết-luận)) | Lớn, **đổi kiến trúc** |
-| 2 | Giới hạn theo IP, khoá đăng nhập, bulkhead, danh sách phiên bị thu hồi dùng chung qua Redis | Chịu tải, bảo mật | Hiện giữ trong bộ nhớ từng tiến trình: 3 instance → giới hạn thực gấp 3, đăng xuất ở instance này instance khác chưa biết. Bắt buộc phải có trước khi làm việc 1 | Lớn, **đổi kiến trúc** |
-| 3 | Phân trang lịch sử giao dịch bằng con trỏ (keyset) | Tốc độ | `OFFSET` + `COUNT(*)` chậm dần khi lịch sử dài. Chỉ đáng kể khi dữ liệu lớn | Vừa, **đổi API** |
-| 4 | PgBouncer trước PostgreSQL | Chịu tải | Pool 15 mỗi instance → tối đa 6 instance (`max_connections` 100). Cần khi vượt 6 | Vừa |
+Không còn việc nào thuộc nhóm "mất tiền hoặc lộ dữ liệu": mọi lệnh tiền đều có `Idempotency-Key`, nhật ký kiểm toán và đối soát khớp ở mọi lượt đo. Các việc còn lại đều là chỗ nghẽn đã đo được hoặc rủi ro vận hành.
 
-Đã kiểm, không cần làm: **pool 10 hay 15**. Đo lại cho kết quả như nhau, p95 chuyển tiền tăng ở lần đo chính là dao động giữa các lần chạy ([04 §1](04-do-bo-sung.md#1-pool-10-và-15-kết-nối)).
+| # | Việc | Vì sao | Cách làm dự kiến | Tiêu chí |
+| :---: | :--- | :--- | :--- | :--- |
+| 1 | Bớt đuôi p95 khi nhiều lệnh ghi vào cùng một tài khoản | Nhiều tiến trình làm p95 dài ra 1,5–2,8 lần ([02 §4.3](02-ket-qua-do.md#43-chọn-số-tiến-trình)); pool nhỏ bớt được một phần nhưng làm chậm request đọc | Xếp hàng lệnh ghi theo từng tài khoản trong Redis hoặc trong tiến trình trước khi lấy kết nối DB, để chỉ một lệnh mỗi tài khoản chờ khoá | 2 |
+| 2 | Bulkhead dùng chung giữa các tiến trình | Hiện phải tự giữ `API_WORKERS` × `BCRYPT_MAX_CONCURRENT` ≤ 2; đặt sai thì tải hỗn hợp giảm tới 43% ([02 §4.2](02-ket-qua-do.md#42-toàn-hệ-thống-cùng-lúc)) | Đếm số phép bcrypt đang chạy trong Redis, hoặc tự chia giới hạn theo số tiến trình lúc khởi động | 2, 3 |
+| 3 | Đo lại số tiến trình khi tách máy | Kết luận "2 tiến trình" chỉ đúng khi API, PostgreSQL, k6 chung 4 lõi | Chạy DB và k6 trên máy riêng, đo 1, 2, 4 tiến trình | 2 |
+| 4 | Đo phân trang con trỏ với lịch sử dài | Dữ liệu đo chỉ có vài dòng mỗi tài khoản nên chưa thấy lợi ích ([12](cai-tien/12-phan-trang-con-tro.md)) | Tạo tài khoản có hàng nghìn giao dịch, so trang đầu và trang thứ 50 | 3 |
+| 5 | PgBouncer | 2 tiến trình × pool 15 = 30 kết nối; instance thứ 4 sẽ vượt giới hạn 97 | PgBouncer chế độ transaction trước PostgreSQL | 4 |
+| 6 | Redis có dự phòng | Redis 1 node, không lưu xuống đĩa; mất Redis thì cho qua giới hạn đăng nhập | Redis Sentinel hoặc dịch vụ Redis có sao lưu | 4 |
 
-Không cần làm: **CORS**. Nest không bật CORS mặc định, trình duyệt ở domain khác vốn đã không gọi được API.
+Cột "Tiêu chí" là số thứ tự ở §1.
 
-## 3. Đợt 2 đã làm theo cách xếp này
+## 3. Đã kiểm, không cần làm
 
-Sau đợt 1, nhóm xếp hạng 12 việc theo tiêu chí ở §1. Hạng 1–8 đã làm ở đợt 2; hạng 9–12 nằm trong bảng §2.
-
-| Hạng | Việc | Mảng | Chi tiết |
-| :---: | :--- | :--- | :--- |
-| 1 | Giới hạn `/auth/*` theo IP + khoá email sau nhiều lần sai | Bảo mật | [05](cai-tien/05-chong-do-mat-khau.md) |
-| 2 | `Idempotency-Key` cho nạp/rút | Nghiệp vụ | [08](cai-tien/08-idempotency-nap-rut.md) |
-| 3 | Băm lại hash bcrypt cũ khi đăng nhập | Bảo mật | [05](cai-tien/05-chong-do-mat-khau.md#3-băm-lại-hash-bcrypt-cũ) |
-| 4 | Cố định thuật toán JWT (HS256) | Bảo mật | [05](cai-tien/05-chong-do-mat-khau.md#4-cố-định-thuật-toán-jwt) |
-| 5 | Header bảo mật, body tối đa 16 KB, trả 413 thay vì 500 | Bảo mật | [06](cai-tien/06-header-va-body.md) |
-| 6 | `Retry-After` cho `429` và `503` | Chịu tải | [06](cai-tien/06-header-va-body.md#3-retry-after-cho-429-và-503) |
-| 7 | Kiểm tra `DB_POOL_MAX` lúc khởi động | Cấu hình | [06](cai-tien/06-header-va-body.md#4-kiểm-tra-db_pool_max-lúc-khởi-động) |
-| 8 | Chốt mặc định bulkhead từ số đo: 2 phép cùng lúc, hàng đợi 4 | Chịu tải | [02 §5](02-ket-qua-do.md#5-chốt-mặc-định-bulkhead) |
-
-## 4. Đợt 3 đã làm
-
-Hai việc bảo mật còn lại của danh sách cũ (thứ tự 2, 3: mất tiền hoặc lộ dữ liệu nếu không làm), rồi sửa chi phí tốc độ chúng gây ra.
-
-| Việc | Chi tiết |
+| Việc | Vì sao bỏ |
 | :--- | :--- |
-| Nhật ký kiểm toán cho nạp/rút/chuyển | [09](cai-tien/09-nhat-ky-kiem-toan.md) |
-| Refresh token, đăng xuất, thu hồi token | [10](cai-tien/10-refresh-token.md) |
-| Ghi số dư, sổ cái, nhật ký trong 1 câu SQL. Đo: nhật ký làm debit đỉnh −11 đến −17%; gộp xong debit +45%, transfer +68% so với trước đợt 3 | [09](cai-tien/09-nhat-ky-kiem-toan.md), [04 §3](04-do-bo-sung.md#3-ghi-1-câu-sql) |
+| Đổi pool 15 về 10 | Đo lại cho kết quả như nhau ([02 §2.4](02-ket-qua-do.md#24-p95-chuyển-tiền-ở-20-vu-có-phải-do-pool)) |
+| CORS | Nest không bật CORS mặc định; trình duyệt ở domain khác vốn đã không gọi được API |

@@ -1,0 +1,66 @@
+{
+  "mode": "full",
+  "targets": [
+    {
+      "label": "round3",
+      "commit": "1a9386cea47b0d93c7bed08e5c6750bb18a63c4b",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0"
+      },
+      "only": [
+        "debit",
+        "list",
+        "transfer"
+      ]
+    },
+    {
+      "label": "w2",
+      "commit": "f7856fccee1720110ec9be4e5b41847d97f68cae",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0",
+        "API_WORKERS": "2",
+        "REDIS_URL": "redis://127.0.0.1:56379"
+      },
+      "only": [
+        "debit",
+        "list",
+        "transfer"
+      ]
+    },
+    {
+      "label": "w4",
+      "commit": "f7856fccee1720110ec9be4e5b41847d97f68cae",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0",
+        "API_WORKERS": "4",
+        "REDIS_URL": "redis://127.0.0.1:56379"
+      },
+      "only": [
+        "debit",
+        "list",
+        "transfer"
+      ]
+    },
+    {
+      "label": "w4-pool4",
+      "commit": "f7856fccee1720110ec9be4e5b41847d97f68cae",
+      "env": {
+        "AUTH_RATE_LIMIT_PER_MINUTE": "0",
+        "API_WORKERS": "4",
+        "DB_POOL_MAX": "4",
+        "REDIS_URL": "redis://127.0.0.1:56379"
+      },
+      "only": [
+        "debit",
+        "list",
+        "transfer"
+      ]
+    }
+  ],
+  "per_service_runs": 72,
+  "all_services_runs": 12,
+  "ledger_ok": true,
+  "all_services_balances_ok": true,
+  "race": [],
+  "elapsed_min": 112.1
+}

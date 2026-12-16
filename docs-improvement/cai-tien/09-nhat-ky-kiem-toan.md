@@ -1,6 +1,8 @@
-# 09 — Nhật ký kiểm toán cho giao dịch tiền
+# 09. Nhật ký kiểm toán cho giao dịch tiền
 
-**Mảng:** bảo mật · **Đợt 3** · commit `25b186a`, `a185b58`, `30cb34c`; gộp 1 câu SQL `3348914`
+**Mảng:** bảo mật · **Đợt 3** · commit `512605f`, `9b605b5`, `c830c41`; gộp 1 câu SQL `d28ec49`
+
+**Kết quả:** mỗi lệnh tiền có đúng 1 dòng nhật ký, DB chặn sửa/xoá. Bản đầu làm rút tiền chậm 11–17%; ghi 1 câu SQL: rút +45%, chuyển +68% so với trước đợt 3 ([02 §3](../02-ket-qua-do.md#3-đợt-3)).
 
 ## Vấn đề
 
@@ -27,7 +29,7 @@ Kết quả mỗi dòng (`outcome`):
 
 ## Code thay đổi
 
-**DB** — migration `20261212100000_add_audit_logs`:
+**DB**: migration `20261212100000_add_audit_logs`:
 
 ```sql
 CREATE TABLE "audit_logs" (
@@ -50,7 +52,7 @@ CREATE TRIGGER audit_logs_no_update_delete
   FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only();   -- RAISE EXCEPTION
 ```
 
-**Use case** — `withdraw-money.use-case.ts` (nạp, chuyển tương tự):
+**Use case**: `withdraw-money.use-case.ts` (nạp, chuyển tương tự):
 
 ```ts
 async execute(command) {
@@ -64,7 +66,7 @@ async execute(command) {
 }
 ```
 
-**Ghi tiền + nhật ký trong 1 câu SQL** — `prisma-unit-of-work.ts`, `ledger.recordCash` (chuyển tiền: `recordTransfer`, thêm 2 số dư, lệnh chuyển, 2 dòng sổ cái):
+**Ghi tiền + nhật ký trong 1 câu SQL**: `prisma-unit-of-work.ts`, `ledger.recordCash` (chuyển tiền: `recordTransfer`, thêm 2 số dư, lệnh chuyển, 2 dòng sổ cái):
 
 ```sql
 WITH account AS (
@@ -79,9 +81,9 @@ WITH account AS (
 SELECT ... FROM entry;
 ```
 
-Bản đầu ghi nhật ký bằng câu riêng, sau khi đã khoá tài khoản → khoá giữ lâu hơn 1 lượt gửi/nhận, debit đỉnh −17% ([04 §2](../04-do-bo-sung.md#2-chi-phí-của-đợt-3)). Gộp lại, mỗi lần ghi tiền còn 1 câu sau khi khoá (trước đợt 3: nạp/rút 2 câu, chuyển 4 câu). `id` do app sinh, `updated_at` đặt trong SQL vì `@updatedAt` của Prisma không áp dụng cho câu SQL thô.
+Bản đầu ghi nhật ký bằng câu riêng, sau khi đã khoá tài khoản → khoá giữ lâu hơn 1 lượt gửi/nhận, debit đỉnh −17% ([02 §3.1](../02-ket-qua-do.md#31-chi-phí-bản-đầu)). Gộp lại, mỗi lần ghi tiền còn 1 câu sau khi khoá (trước đợt 3: nạp/rút 2 câu, chuyển 4 câu). `id` do app sinh, `updated_at` đặt trong SQL vì `@updatedAt` của Prisma không áp dụng cho câu SQL thô.
 
-**Lấy IP, User-Agent, request id** — decorator mới `@RequestMetadata()` (`common/http/decorators`), controller truyền vào command:
+**Lấy IP, User-Agent, request id**: decorator mới `@RequestMetadata()` (`common/http/decorators`), controller truyền vào command:
 
 ```ts
 async createTransaction(..., @RequestMetadata() meta: RequestMeta) {
@@ -100,12 +102,16 @@ IP lấy từ `request.ip`. Đứng sau proxy thì phải bật `trust proxy` đ
 
 ## Chi phí
 
-Đo cùng setting Phase 1, cùng session ([04 §2](../04-do-bo-sung.md#2-chi-phí-của-đợt-3), [§3](../04-do-bo-sung.md#3-ghi-1-câu-sql)):
+Đo cùng setting Phase 1, cùng session ([02 §3](../02-ket-qua-do.md#3-đợt-3)):
 
 | Bản | debit đỉnh | transfer đỉnh |
 | :--- | ---: | ---: |
 | Trước đợt 3 | 123,8 RPS | 168,1 RPS |
 | Nhật ký ghi bằng câu riêng | 110,4 (−11%) | 155,2 (−8%) |
 | **Gộp 1 câu SQL** | **179,5 (+45%)** | **282,0 (+68%)** |
+
+![Hình 1](../images/hinh-dot-3.png)
+
+**Hình 1: Chi phí nhật ký và cách sửa (lần đo 4).** (a) Mức cao nhất. (b) p95 khi mọi người rút cùng một tài khoản, thang log.
 
 Bản đầu: câu `INSERT` nhật ký chạy khi đang giữ khoá tài khoản → khoá giữ lâu hơn. Gộp 1 câu: khoá ngắn hơn cả trước đợt 3, Node làm ít việc hơn mỗi request.

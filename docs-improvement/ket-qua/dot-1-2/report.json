@@ -9,13 +9,13 @@
     },
     {
       "label": "improved",
-      "commit": "426620dbd0822383f3ce3d1a43cb55265405cbd3",
+      "commit": "fd35e1e60465e99ea5adaf12349d61202b3224c8",
       "env": {},
       "only": null
     },
     {
       "label": "improved-v2",
-      "commit": "e8c0e9a360c5d24fb31995e001778f5508f6030e",
+      "commit": "190dc12d3f6a80a5306b7953362039ed6040a943",
       "env": {
         "AUTH_RATE_LIMIT_PER_MINUTE": "0"
       },
@@ -23,7 +23,7 @@
     },
     {
       "label": "improved-no-bulkhead",
-      "commit": "e8c0e9a360c5d24fb31995e001778f5508f6030e",
+      "commit": "190dc12d3f6a80a5306b7953362039ed6040a943",
       "env": {
         "AUTH_RATE_LIMIT_PER_MINUTE": "0",
         "BCRYPT_MAX_CONCURRENT": "0"

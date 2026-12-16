@@ -1,12 +1,12 @@
-# 02 — Pool kết nối PostgreSQL: 10 → 15
+# 02. Pool kết nối PostgreSQL: 10 → 15
 
-**Mảng:** tốc độ · **Đợt 1**
+**Mảng:** tốc độ · **Đợt 1** · commit `fe7ac2d`
 
-**Kết quả đo lại (setting Phase 1):** đỉnh list và transfer không đổi (±5%). Ở setting này API kín 1 lõi CPU trước khi hết kết nối, nên pool không còn là chỗ nghẽn. Tác dụng của pool thấy rõ ở tải vừa trong bảng đo ban đầu bên dưới. Chi tiết: [02-ket-qua-do.md](../02-ket-qua-do.md#list-debit-transfer).
+**Kết quả:** đỉnh list và transfer không đổi (±5%): API kín 1 lõi CPU trước khi hết kết nối. Pool 10 và 15 đo lại như nhau ([02 §2.4](../02-ket-qua-do.md#24-p95-chuyển-tiền-ở-20-vu-có-phải-do-pool)). Tác dụng của pool thấy ở tải vừa trong lần đo ban đầu bên dưới.
 
 > Notebook: [sa-bankaccount-scaling-benchmark.ipynb](../notebooks/sa-bankaccount-scaling-benchmark.ipynb).
 >
-> Các bảng dưới là lần đo ban đầu để chọn tham số, setting riêng (40 user × 10 triệu VND, 100–400 request mỗi mức, `UV_THREADPOOL_SIZE=16`). Số so sánh chính thức: [02-ket-qua-do.md](../02-ket-qua-do.md).
+> Các bảng dưới là lần đo ban đầu để chọn tham số, setting riêng (40 user × 10 triệu VND, 100–400 request mỗi mức, `UV_THREADPOOL_SIZE=16`). Số so sánh chính thức: [02 §2](../02-ket-qua-do.md#2-đợt-1-và-đợt-2).
 
 ## Vấn đề
 
@@ -80,18 +80,28 @@ Dò kỹ vùng 11–17 (`transfer`, concurrency 100, 2 lượt độc lập × 3
 | 16 | 220,5 / 458,1 | 213,6 / 478,5 | 217,1 | 468,3 |
 | 17 | 216,1 / 471,7 | 220,0 / **449,4** | 218,1 | 460,6 |
 
-![Khảo sát DB_POOL_MAX](../images/chart_part1_pool_tuning.png)
+![Hình 1](../images/chart_part1_pool_tuning.png)
+
+**Hình 1: Khảo sát `DB_POOL_MAX` (lần đo chọn tham số).** Pool 10 là nút thắt ở tải vừa; ở tải cao các mức chênh dưới 5%.
 
 ## Đọc kết quả
 
 - **Tải vừa (25):** pool 10 là nút thắt. Lên 15: `GET /accounts` +19,2% RPS, p95 `transfer` −11%.
 - **Tải cao (50–100):** các mức chênh < 5%. Nút thắt chuyển sang CPU (API, DB, k6 chung 4 lõi).
 - **Pool 30:** `transfer` chậm nhất ở tải cao. Nhiều kết nối ghi → PostgreSQL chuyển ngữ cảnh và tranh khoá nhiều hơn.
-- **Vùng 11–17:** cùng một giá trị lệch tới ~10% giữa 2 lượt — lớn hơn chênh lệch giữa các giá trị. Lần chạy đầu mỗi bộ luôn thấp hơn (chưa làm nóng).
+- **Vùng 11–17:** cùng một giá trị lệch tới ~10% giữa 2 lượt, lớn hơn chênh lệch giữa các giá trị. Lần chạy đầu mỗi bộ luôn thấp hơn (chưa làm nóng).
 
 **Chốt 15:** p95 trung bình thấp nhất; RPS chỉ kém mức cao nhất 0,6%; khớp ước lượng; còn chạy được 6 instance.
 
-## Còn thiếu
+## Đo lại trên setting Phase 1
+
+Sau đợt 1, p95 chuyển tiền ở 20 người dùng tăng, nên nhóm đo lại riêng pool 10 và 15 trên setting Phase 1 (Hình 2). Hai giá trị cho số gần như nhau; mức tăng trước đó là dao động giữa các lần chạy.
+
+![Hình 2](../images/hinh-pool-10-15.png)
+
+**Hình 2: Pool 10 so với pool 15 (lần đo 2).** Bản cải tiến tốt hơn bản gốc ở cả hai giá trị pool ([02 §2.4](../02-ket-qua-do.md#24-p95-chuyển-tiền-ở-20-vu-có-phải-do-pool)).
+
+## Giới hạn
 
 - ~~`DB_POOL_MAX` chưa được kiểm tra~~ → đã thêm vào `env.schema.ts` ở đợt 2 ([06](06-header-va-body.md)).
-- Quá 6 instance: cần PgBouncer.
+- Quá 6 instance: cần PgBouncer. Đợt 4: giới hạn tính theo tiến trình, `API_WORKERS × DB_POOL_MAX ≤ 97`, kiểm lúc khởi động ([11](11-nhieu-tien-trinh-redis.md)).

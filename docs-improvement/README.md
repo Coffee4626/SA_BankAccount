@@ -1,221 +1,196 @@
-# Cải tiến hệ thống SA_BankAccount
+# Cải tiến hệ thống ngân hàng SA_BankAccount
 
-**Phase 1** là hệ thống ngân hàng của một nhóm khác (`HUY-TD16/SA_BankAccount`): API NestJS, Prisma, PostgreSQL, có đăng ký/đăng nhập, mở/đóng tài khoản, nạp, rút, chuyển tiền. Nhóm đó cũng đã đo tải hệ thống trên Kaggle.
+## Tóm tắt
 
-Nhóm mình lấy Phase 1 làm điểm xuất phát và cải tiến 4 mảng: **tốc độ, chịu tải, bảo mật, nghiệp vụ**. Để so sánh công bằng, nhóm mượn nguyên setting đo của Phase 1, tự đo lại bản gốc làm mốc, rồi đo các bản cải tiến trong cùng một lần chạy.
+Phase 1 là hệ thống ngân hàng của một nhóm khác (`HUY-TD16/SA_BankAccount`), viết bằng NestJS, Prisma và PostgreSQL. Hệ thống chạy đúng các nghiệp vụ cơ bản nhưng còn những vấn đề nghiêm trọng ở cả bốn mảng:
 
-Toàn bộ code nằm trên nhánh `improvement/integration`.
+- **Tốc độ:** mật khẩu băm bcrypt 12 vòng làm đăng nhập kẹt ở khoảng 11 lần/giây và chiếm hết 4 lõi CPU. API chạy một tiến trình Node nên các chức năng khác dừng ở mức 1 lõi.
+- **Chịu tải:** khi nhiều người đăng nhập, bcrypt lấy hết CPU, xem tài khoản và chuyển tiền chậm theo.
+- **Bảo mật:** không giới hạn số lần thử mật khẩu, token không thu hồi được, không có nhật ký ai đã nạp, rút, chuyển tiền.
+- **Nghiệp vụ:** gửi lại lệnh chuyển cùng `Idempotency-Key` nhưng khác số tiền vẫn nhận `200`; nạp, rút gửi lại khi mạng rớt thì bị trừ hai lần.
 
-## 1. Kết quả chính
+Nhóm xử lý các vấn đề này qua 4 đợt. Các kỹ thuật chính là: hạ bcrypt còn 10 vòng kèm **bulkhead** giới hạn số phép băm chạy cùng lúc; ghi số dư, sổ cái và nhật ký trong **một câu SQL (CTE)**; **`Idempotency-Key`** cho mọi lệnh tiền; **refresh token** dùng một lần và **nhật ký kiểm toán** chỉ thêm; chạy API nhiều tiến trình bằng **Node cluster**, chia sẻ trạng thái bảo mật qua **Redis** (Lua, pub/sub); **phân trang bằng con trỏ**.
 
-So bản gốc (`c347c92`) với bản hiện tại, đo cùng setting Phase 1, cùng một session Kaggle:
+Mọi số đo dùng lại nguyên setting của Phase 1 trên Kaggle. So với bản ngay trước mỗi đợt, đăng nhập của một người nhanh hơn 74%, toàn hệ thống phục vụ thêm 88% request, rút và chuyển tiền tăng 45% và 68%, chạy 4 tiến trình thì xem danh sách tăng 47% (Hình 1). Số dư khớp sổ cái ở mọi lượt đo. Có một kết quả âm: trên máy 4 lõi dùng chung với PostgreSQL, 4 tiến trình làm tải hỗn hợp chậm đi. Một lần đo bổ sung cho thấy 2 tiến trình giữ được phần tăng của từng chức năng mà tải hỗn hợp vẫn nhanh hơn 1 tiến trình 7%, nên nhóm chọn 2 tiến trình làm mặc định.
 
-| Chỉ số | Bản gốc | Hiện tại | Thay đổi |
-| :--- | ---: | ---: | ---: |
-| Đăng nhập, 1 người dùng: p95 | 325 ms | 84 ms | **−74%** |
-| Đăng nhập: số lần tối đa mỗi giây (chỉ đăng nhập, tắt bulkhead) | 11,3 | 43,0 | **×3,8** |
-| Toàn hệ thống cùng lúc: request thành công mỗi giây | 127,1 | 238,6 | **+88%** |
-| Toàn hệ thống: p95 xem danh sách tài khoản | 365 ms | 108 ms | **−70%** |
-| Toàn hệ thống: nạp + rút + chuyển mỗi giây | 21,9 | 25,8 | +18% |
-| Sai lệch số dư sau khi đo | 0 | 0 | |
-| Điểm bảo mật đã cải thiện | — | 10 | Xem §3.3 |
-| Lỗi nghiệp vụ có thể làm sai tiền đã chặn | — | 3 | Xem §3.4 |
+![Hình 1](images/hinh-tong-quan.png)
 
-![Toàn hệ thống cùng lúc](images/ket-qua-toan-he-thong.png)
+**Hình 1: Kết quả chính và việc đã làm.** (a) Thay đổi so với bản ngay trước đợt, đo trong cùng một lần chạy; xanh là tốt hơn. (b) Số thay đổi mỗi đợt theo mảng.
 
-Trước khi so, nhóm kiểm tra setting: bản gốc đo lại chỉ lệch số Phase 1 tối đa 2,4%.
+## 1. Vấn đề của Phase 1
 
-## 2. Phase 1 có vấn đề gì
+Nhóm đọc code, chạy lại bộ đo của Phase 1 và tìm được 17 vấn đề. Bảng 1 xếp chúng theo mảng, kèm đợt đã sửa và trang mô tả chi tiết.
 
-| # | Vấn đề trong Phase 1 | Hệ quả | Cải tiến |
+**Bảng 1: Vấn đề của Phase 1.**
+
+| Mảng | Vấn đề | Hệ quả | Đợt | Chi tiết |
+| :--- | :--- | :--- | :---: | :---: |
+| Tốc độ | bcrypt 12 vòng | Đăng nhập kẹt ở ~11 lần/giây, chiếm cả 4 lõi | 1 | [01](cai-tien/01-bcrypt-rounds.md) |
+| Tốc độ | Pool kết nối DB mặc định 10 | Tải vừa: request chờ kết nối dù CPU còn dư | 1 | [02](cai-tien/02-connection-pool.md) |
+| Tốc độ | Chuyển tiền gửi 4 câu SQL trong lúc giữ khoá | Lệnh vào cùng tài khoản chờ nhau lâu | 1 | [03](cai-tien/03-chuyen-tien-gop-sql.md) |
+| Tốc độ | Phân trang lịch sử bằng `OFFSET` + `COUNT(*)` | Lịch sử càng dài càng chậm | 4 | [12](cai-tien/12-phan-trang-con-tro.md) |
+| Chịu tải | Không giới hạn số phép bcrypt cùng lúc | Nhiều người đăng nhập làm mọi chức năng chậm | 1 | [04](cai-tien/04-bulkhead-dang-nhap.md) |
+| Chịu tải | `429`, `503` không nói khi nào thử lại; `DB_POOL_MAX` sai thành `NaN` | Client gửi lại dồn dập; cấu hình sai không báo | 2 | [06](cai-tien/06-header-va-body.md) |
+| Chịu tải | API chạy 1 tiến trình Node | Xem danh sách, chuyển tiền dừng ở 1 lõi CPU | 4 | [11](cai-tien/11-nhieu-tien-trinh-redis.md) |
+| Bảo mật | Thử mật khẩu không giới hạn | Dò được mật khẩu | 2 | [05](cai-tien/05-chong-do-mat-khau.md) |
+| Bảo mật | Email không tồn tại trả lời nhanh hơn email có thật | Đoán được email đã đăng ký | 1, 2 | [01](cai-tien/01-bcrypt-rounds.md), [05](cai-tien/05-chong-do-mat-khau.md) |
+| Bảo mật | JWT không cố định thuật toán | Token ký bằng thuật toán khác vẫn được nhận | 2 | [05](cai-tien/05-chong-do-mat-khau.md) |
+| Bảo mật | Body trên 100 KB trả `500`; lộ `X-Powered-By`; thiếu header bảo mật | Lỗi server giả, lộ công nghệ | 2 | [06](cai-tien/06-header-va-body.md) |
+| Bảo mật | Không ghi lại ai nạp, rút, chuyển tiền | Có tranh chấp thì không truy được | 3 | [09](cai-tien/09-nhat-ky-kiem-toan.md) |
+| Bảo mật | Access token sống 60 phút, không đăng xuất được | Token lộ là dùng được đến hết hạn | 3 | [10](cai-tien/10-refresh-token.md) |
+| Bảo mật | Giới hạn, khoá email, phiên thu hồi chỉ nằm trong bộ nhớ một tiến trình | Chạy N tiến trình thì dò được N lần nhiều hơn | 4 | [11](cai-tien/11-nhieu-tien-trinh-redis.md) |
+| Nghiệp vụ | Cùng `Idempotency-Key`, khác số tiền vẫn trả `200` | Client tưởng lệnh mới đã chuyển | 1 | [07](cai-tien/07-idempotency-chuyen-tien.md) |
+| Nghiệp vụ | Số tiền đọc từ DB là `Decimal` dù khai báo `string` | So sánh số tiền sai | 1 | [07](cai-tien/07-idempotency-chuyen-tien.md) |
+| Nghiệp vụ | Nạp, rút không có `Idempotency-Key` | Gửi lại thì nạp, rút hai lần | 2 | [08](cai-tien/08-idempotency-nap-rut.md) |
+
+## 2. Bốn đợt cải tiến
+
+Các cải tiến được chia thành 4 đợt theo thứ tự ưu tiên ([03](03-huong-phat-trien.md#1-cách-xếp-thứ-tự)): trước hết là chỗ nghẽn đã đo được (đợt 1), sau đó là lỗi có thể làm mất tiền hoặc lộ dữ liệu (đợt 2, 3), cuối cùng là thay đổi kiến trúc để dùng hết CPU (đợt 4). Mỗi đợt được đo lại cùng bản ngay trước nó. Bảng 2 tóm tắt cả 4 đợt; các mục sau đi vào từng đợt.
+
+**Bảng 2: Tóm tắt 4 đợt.**
+
+| Đợt | Mục tiêu | Kỹ thuật chính | Kết quả |
 | :---: | :--- | :--- | :--- |
-| 1 | Mật khẩu băm bcrypt 12 vòng | Đăng nhập kẹt ở ~11 lần/giây, ăn hết 4 lõi CPU | [01](cai-tien/01-bcrypt-rounds.md) |
-| 2 | Pool kết nối DB để mặc định 10 | Tải vừa: request xếp hàng chờ kết nối dù CPU còn dư | [02](cai-tien/02-connection-pool.md) |
-| 3 | Chuyển tiền gửi 4 câu SQL trong lúc giữ khoá | Các lệnh vào cùng tài khoản chờ nhau lâu | [03](cai-tien/03-chuyen-tien-gop-sql.md) |
-| 4 | Không giới hạn số phép bcrypt chạy cùng lúc | Nhiều người đăng nhập → xem tài khoản, chuyển tiền chậm theo | [04](cai-tien/04-bulkhead-dang-nhap.md) |
-| 5 | Gửi bao nhiêu request đăng nhập cũng được | Dò mật khẩu không giới hạn | [05](cai-tien/05-chong-do-mat-khau.md) |
-| 6 | Email không tồn tại trả lời nhanh/chậm khác email có thật | Đoán được email nào đã đăng ký | [01](cai-tien/01-bcrypt-rounds.md#hệ-quả-phụ-lộ-email-đã-đăng-ký-và-cách-chặn), [05](cai-tien/05-chong-do-mat-khau.md) |
-| 7 | JWT không cố định thuật toán | Token ký bằng thuật toán khác vẫn được kiểm | [05](cai-tien/05-chong-do-mat-khau.md) |
-| 8 | Body trên 100 KB trả `500`; lộ `X-Powered-By`; thiếu header bảo mật | Lỗi server giả, lộ công nghệ | [06](cai-tien/06-header-va-body.md) |
-| 9 | `429`/`503` không nói khi nào thử lại; `DB_POOL_MAX` sai thành `NaN` | Client gửi lại dồn dập; cấu hình sai không báo | [06](cai-tien/06-header-va-body.md) |
-| 10 | Cùng `Idempotency-Key`, khác số tiền → trả `200` với lệnh cũ | Client tưởng lệnh mới đã chuyển | [07](cai-tien/07-idempotency-chuyen-tien.md) |
-| 11 | Số tiền đọc từ DB là `Decimal` dù khai báo `string` | So sánh số tiền sai, 1 integration test fail sẵn | [07](cai-tien/07-idempotency-chuyen-tien.md) |
-| 12 | Nạp/rút không có `Idempotency-Key` | Mạng rớt, client gửi lại → nạp/rút hai lần | [08](cai-tien/08-idempotency-nap-rut.md) |
-| 13 | Không ghi lại ai nạp/rút/chuyển, từ IP nào, kể cả request bị từ chối | Có tranh chấp hoặc tài khoản bị chiếm thì không truy được | [09](cai-tien/09-nhat-ky-kiem-toan.md) |
-| 14 | Access token sống 60 phút, không có đăng xuất, không thu hồi được | Token lộ là dùng được đến hết hạn | [10](cai-tien/10-refresh-token.md) |
+| 1 | Bỏ chỗ nghẽn đăng nhập, giữ CPU khi tải hỗn hợp | bcrypt 10 vòng, bulkhead, gộp SQL chuyển tiền, pool 15 | Đăng nhập p95 −74%, toàn hệ thống +88% |
+| 2 | Chặn dò mật khẩu, chặn trừ tiền hai lần | Giới hạn theo IP, khoá email, JWT HS256, helmet, `Idempotency-Key` nạp/rút | 8 lỗi đã chặn, tốc độ không đổi (±5%) |
+| 3 | Truy vết giao dịch, thu hồi được token | Nhật ký kiểm toán chỉ thêm, refresh token dùng 1 lần, ghi tiền bằng 1 câu CTE | Rút +45%, chuyển +68% |
+| 4 | Dùng hết CPU mà không mở lỗ bảo mật | Node cluster, Redis (Lua, pub/sub), phân trang con trỏ | Xem danh sách +47%, chuyển +29%; chọn 2 tiến trình: tải hỗn hợp +7% |
 
-## 3. Các cải tiến theo mảng
+### 2.1 Đợt 1: tốc độ và chịu tải
 
-### 3.1 Tốc độ
+Đợt 1 nhắm vào ba chỗ nghẽn thấy được từ số đo Phase 1: bcrypt, pool kết nối và số câu SQL khi chuyển tiền. Tham số được chọn bằng một lần đo riêng trước khi sửa ([tham khảo](tham-khao/bao-cao-do-scale-ban-dau.md)).
 
-| # | Cải tiến | Trước → sau | Code chính | Đo lại (setting Phase 1) |
-| :---: | :--- | :--- | :--- | :--- |
-| [01](cai-tien/01-bcrypt-rounds.md) | Hạ bcrypt xuống 10 vòng (mức tối thiểu OWASP) | 12 → 10 vòng | `BCRYPT_ROUNDS` trong `env.schema.ts`, `app.config.ts` | Đăng nhập 1 người: p95 325 → 84 ms. Tối đa 11,3 → 43,0 lần/giây |
-| [02](cai-tien/02-connection-pool.md) | Tăng pool kết nối, có kiểm tra cấu hình | 10 → 15 kết nối | `prisma.service.ts`: `max: database.poolMax` | Không đổi ở đỉnh: CPU hết trước kết nối. Đo ban đầu: tải vừa +19% RPS |
-| [03](cai-tien/03-chuyen-tien-gop-sql.md) | Gộp câu SQL khi chuyển tiền | 4 → 2 câu khi giữ khoá | `lockPairForUpdate`, `createMany` | 1 người: p95 −24%. Đo bổ sung: chuyển vào 1 tài khoản p95 ở 20 người −36%, đỉnh +12% ([04](04-do-bo-sung.md#1-pool-10-và-15-kết-nối)) |
-
-Ví dụ — chuyển tiền khoá 2 tài khoản bằng 1 câu, thứ tự cố định để không deadlock:
-
-```ts
-// Trước: 2 câu SELECT ... FOR UPDATE, rồi 2 câu INSERT
-const [first, second] = await ctx.accounts.lockPairForUpdate(firstId, secondId); // WHERE id IN (A, B) ORDER BY id FOR UPDATE
-...
-await ctx.transactions.createMany(entries);                                       // 1 INSERT, 2 dòng
-```
-
-### 3.2 Chịu tải
-
-| # | Cải tiến | Trước → sau | Code chính | Đo lại (setting Phase 1) |
-| :---: | :--- | :--- | :--- | :--- |
-| [04](cai-tien/04-bulkhead-dang-nhap.md) | Bulkhead: chỉ 2 phép bcrypt chạy cùng lúc, 4 chỗ chờ, quá thì `503` + `Retry-After: 1` | Không giới hạn → 2 + hàng đợi 4 | `BcryptPasswordHasher.run`, `AuthCapacityExceededError` | Toàn hệ thống: các chức năng khác +35–50% so với tắt bulkhead; p95 xem danh sách giảm một nửa |
-
-Đánh đổi: khi chỉ có đăng nhập, bulkhead giới hạn ở ~22 lần/giây (tắt thì 43). Mặc định hàng đợi 4 được chốt từ số đo ([02 §5](02-ket-qua-do.md#5-chốt-mặc-định-bulkhead)): hơn hàng đợi 0 ở mọi chức năng, ít `503` hơn 17%.
-
-### 3.3 Bảo mật
-
-| # | Cải tiến | Code chính | Kiểm bằng |
+| # | Cải tiến | Mảng | Trước → sau |
 | :---: | :--- | :--- | :--- |
-| [05](cai-tien/05-chong-do-mat-khau.md) | Giới hạn `/auth/*` 60 request/phút mỗi IP → `429` | `AuthRateLimitGuard`, `FixedWindowCounter` | Unit |
-| [05](cai-tien/05-chong-do-mat-khau.md) | Khoá email 15 phút sau 5 lần sai, cả email không tồn tại | `LoginAttemptsPort`, `InMemoryLoginAttempts` | Unit, e2e |
-| [01](cai-tien/01-bcrypt-rounds.md) | Hash giả cho email không tồn tại tạo lúc khởi động, cùng số vòng với hash thật | `LoginUseCase.prepareDummyHash` | Unit |
-| [05](cai-tien/05-chong-do-mat-khau.md) | Băm lại hash cũ (12 vòng) sau khi đăng nhập đúng | `needsRehash`, `updatePasswordHash` | Unit |
-| [05](cai-tien/05-chong-do-mat-khau.md) | JWT chỉ nhận HS256, từ chối `alg: none` | `jwt.verify(..., { algorithms: ["HS256"] })` | Unit với thư viện thật |
-| [06](cai-tien/06-header-va-body.md) | Header bảo mật, bỏ `X-Powered-By` | `helmet` trong `main.ts` | E2e |
-| [06](cai-tien/06-header-va-body.md) | Body tối đa 16 KB, quá thì `413` thay vì `500` | `useBodyParser`, filter lỗi | E2e |
-| [06](cai-tien/06-header-va-body.md) | `Retry-After` cho `429`, `503`; kiểm `DB_POOL_MAX` lúc khởi động | `GlobalExceptionFilter`, `env.schema.ts` | Unit |
-| [09](cai-tien/09-nhat-ky-kiem-toan.md) | Nhật ký kiểm toán cho nạp/rút/chuyển: ai, tài khoản, số tiền, kết quả, IP. Chỉ thêm, DB chặn sửa/xoá | `audit_logs`, `ctx.ledger.recordCash/recordTransfer`, `@RequestMetadata()` | Unit, integration, e2e |
-| [10](cai-tien/10-refresh-token.md) | Access token 15 phút + refresh token dùng 1 lần; đăng xuất chặn token ngay; dùng lại token cũ → thu hồi cả phiên | `auth_sessions`, `refresh_tokens`, `RefreshSessionUseCase`, `LogoutUseCase` | Unit, integration, e2e |
+| [01](cai-tien/01-bcrypt-rounds.md) | Hạ bcrypt xuống mức tối thiểu OWASP; hash giả cho email không tồn tại cùng số vòng | Tốc độ, bảo mật | 12 → 10 vòng |
+| [02](cai-tien/02-connection-pool.md) | Tăng pool kết nối DB, kiểm tra cấu hình | Tốc độ | 10 → 15 kết nối |
+| [03](cai-tien/03-chuyen-tien-gop-sql.md) | Khoá 2 tài khoản bằng 1 câu theo thứ tự cố định, ghi 2 dòng sổ cái bằng 1 câu | Tốc độ | 4 → 2 câu khi giữ khoá |
+| [04](cai-tien/04-bulkhead-dang-nhap.md) | Bulkhead: tối đa 2 phép bcrypt cùng lúc, quá thì trả `503` ngay | Chịu tải | Không giới hạn → 2 |
+| [07](cai-tien/07-idempotency-chuyen-tien.md) | Cùng key khác nội dung → `409`; số tiền đúng kiểu `string` | Nghiệp vụ | `200` → `409` |
 
-Đo lại cho thấy đợt 2 không làm hệ thống chậm đi: lệch ±5% so với trước đó.
+Hạ bcrypt là thay đổi có tác dụng lớn nhất: đăng nhập của một người từ 325 ms còn 84 ms (Hình 2b). Khi tắt bulkhead, đăng nhập đạt 43 lần/giây, gấp 3,8 bản gốc (Hình 2a).
 
-Ví dụ — tiền đổi thì chắc chắn có dòng nhật ký: số dư, sổ cái, nhật ký ghi trong **1 câu SQL** (CTE), không tách rời được và giữ khoá ngắn nhất:
+![Hình 2](images/hinh-dot-1-dang-nhap.png)
 
-```ts
-const transaction = await ctx.ledger.recordCash({
-  entry: { accountId, transactionType: 'DEBIT', referenceType: 'CASH_WITHDRAWAL', amount, balanceAfter: newBalance, ... },
-  audit: entry,                 // outcome SUCCEEDED, reference_id = id giao dịch vừa ghi
-});
-```
+**Hình 2: Đăng nhập.** (a) Request thành công mỗi giây theo số người dùng. Bulkhead giới hạn ở khoảng 22/s và trả `503` cho phần dư. (b) p95 khi một người đăng nhập.
 
-### 3.4 Nghiệp vụ, đúng tiền
+Bulkhead có tác dụng rõ khi các chức năng chạy cùng lúc. Giới hạn bcrypt ở 2 phép giữ CPU cho các chức năng khác: xem danh sách, lịch sử giao dịch gần gấp đôi, tổng request thành công tăng 88% (Hình 3).
 
-| # | Cải tiến | Trước | Sau |
-| :---: | :--- | :--- | :--- |
-| [07](cai-tien/07-idempotency-chuyen-tien.md) | Cùng key, khác nội dung lệnh chuyển | `200` + lệnh cũ | `409 IDEMPOTENCY_KEY_REUSED`, không chuyển |
-| [07](cai-tien/07-idempotency-chuyen-tien.md) | Số tiền đọc từ DB đúng kiểu `string` | `Decimal`, so sánh sai | Đúng; integration test fail sẵn chạy qua |
-| [08](cai-tien/08-idempotency-nap-rut.md) | `Idempotency-Key` cho nạp/rút | Gửi lại → nạp/rút 2 lần | `200` + giao dịch cũ, số dư không đổi |
+![Hình 3](images/hinh-dot-1-toan-he-thong.png)
 
-Ví dụ — 5 request rút cùng key gửi đồng thời chỉ rút 1 lần, nhờ kiểm tra key **sau khi khoá dòng tài khoản**:
+**Hình 3: Toàn hệ thống cùng lúc (72 người dùng, 10 chức năng).** (a) Từng chức năng, bản gốc so với đợt 2. (b) Tổng request thành công theo cấu hình bulkhead. Tắt bulkhead, bcrypt chiếm CPU và tổng chỉ còn 183.
 
-```ts
-const account = await ctx.accounts.lockForUpdate(command.accountId);
-const replay = await findCashReplay(ctx, account.id, command.idempotencyKey, { referenceType, amount, description });
-if (replay) return { transaction: replay, isReplay: true };   // gửi lại → trả giao dịch cũ
-```
+Đợt 1 **không** tăng mức cao nhất của xem danh sách, rút và chuyển tiền: API chạy một tiến trình Node, CPU kín 1 lõi trước khi DB thành vấn đề ([02 §2.1](02-ket-qua-do.md#21-từng-chức-năng)). Đây là lý do của đợt 4.
 
-Cột mới cần migration: `20261211230000_add_transaction_idempotency_key` (cột cho phép `NULL`, unique theo tài khoản + key).
+### 2.2 Đợt 2: bảo mật và đúng tiền
 
-## 4. Quá trình làm
+Sau đợt 1, nhóm xếp các việc còn lại theo mức rủi ro và chọn 8 việc nhỏ có thể dẫn tới mất tiền hoặc lộ dữ liệu.
 
-| Bước | Làm gì | Kết quả |
+| # | Cải tiến | Mảng |
 | :---: | :--- | :--- |
-| 1 | Đọc code và số đo Phase 1, tìm chỗ nghẽn | 3 chỗ nghẽn tốc độ (bcrypt, pool, SQL chuyển tiền), 1 lỗi nghiệp vụ idempotency |
-| 2 | **Đợt 1:** cải tiến [01](cai-tien/01-bcrypt-rounds.md)–[04](cai-tien/04-bulkhead-dang-nhap.md), [07](cai-tien/07-idempotency-chuyen-tien.md). Đo ban đầu để chọn tham số | bcrypt 10, pool 15, gộp SQL phương án 3, bulkhead 2 |
-| 3 | Chạy toàn bộ test trên bản đợt 1 | Thấy và sửa: hash giả lệch số vòng (lộ email), kiểu `Decimal`, test không chạy code mới, thiếu cấu hình bulkhead trong test |
-| 4 | Xếp hạng việc tiếp theo theo mức rủi ro ([03](03-huong-phat-trien.md#3-đợt-2-đã-làm-theo-cách-xếp-này)) | 12 việc, chọn 8 việc nhỏ, rủi ro cao |
-| 5 | **Đợt 2:** cải tiến [05](cai-tien/05-chong-do-mat-khau.md), [06](cai-tien/06-header-va-body.md), [08](cai-tien/08-idempotency-nap-rut.md) | Test e2e bắt thêm lỗi khởi tạo `InMemoryLoginAttempts`, body lớn trả `500` |
-| 6 | Đo lại bản gốc, đợt 1, đợt 2 trong cùng session Kaggle, setting Phase 1 | Số ở §1, chi tiết ở [02](02-ket-qua-do.md) |
-| 7 | Chốt mặc định bulkhead từ số đo | Hàng đợi 0 → 4 |
-| 8 | **Đợt 3:** làm việc bảo mật còn lại trong danh sách xếp hạng: [09](cai-tien/09-nhat-ky-kiem-toan.md), [10](cai-tien/10-refresh-token.md) | Test bắt lỗi mock `createParamDecorator` sai, `TRUNCATE users` trong notebook đo hỏng khi có khoá ngoại mới |
-| 9 | Đo chi phí đợt 3, gộp ghi tiền + nhật ký vào 1 câu SQL, đo lại ([04](04-do-bo-sung.md)) | Nhật ký làm debit đỉnh −11 đến −17%. Gộp xong: debit +45%, transfer +68% so với trước đợt 3 |
+| [05](cai-tien/05-chong-do-mat-khau.md) | Giới hạn `/auth/*` 60 request/phút mỗi IP; khoá email 15 phút sau 5 lần sai, cả email không tồn tại | Bảo mật |
+| [05](cai-tien/05-chong-do-mat-khau.md) | Băm lại hash 12 vòng cũ sau khi đăng nhập đúng | Bảo mật |
+| [05](cai-tien/05-chong-do-mat-khau.md) | JWT chỉ nhận HS256, từ chối `alg: none` | Bảo mật |
+| [06](cai-tien/06-header-va-body.md) | Header bảo mật (helmet), body tối đa 16 KB → `413` | Bảo mật |
+| [06](cai-tien/06-header-va-body.md) | `Retry-After` cho `429`, `503`; kiểm `DB_POOL_MAX` lúc khởi động | Chịu tải |
+| [04](cai-tien/04-bulkhead-dang-nhap.md) | Hàng đợi bulkhead 0 → 4, chốt từ số đo | Chịu tải |
+| [08](cai-tien/08-idempotency-nap-rut.md) | `Idempotency-Key` cho nạp, rút: gửi lại trả giao dịch cũ, kể cả 5 request cùng lúc | Nghiệp vụ |
 
-## 5. Cách đo
+Đợt 2 không làm hệ thống chậm đi: so với đợt 1, mọi chức năng lệch trong ±5% và không theo một chiều. Hàng đợi bulkhead 4 tăng tổng request thành công 3,9% và giảm `503` 17% so với hàng đợi 0 ([02 §2.3](02-ket-qua-do.md#23-chốt-mặc-định-bulkhead)).
 
-Chi tiết: [01-cach-do.md](01-cach-do.md).
+### 2.3 Đợt 3: kiểm toán và phiên đăng nhập
 
-| Hạng mục | Giá trị |
+Đợt 3 làm hai việc bảo mật còn lại, rồi sửa chi phí tốc độ chúng gây ra.
+
+| # | Cải tiến | Mảng |
+| :---: | :--- | :--- |
+| [09](cai-tien/09-nhat-ky-kiem-toan.md) | Nhật ký kiểm toán cho nạp, rút, chuyển: ai, tài khoản, số tiền, kết quả, IP, kể cả request bị từ chối. DB chặn sửa, xoá | Bảo mật |
+| [10](cai-tien/10-refresh-token.md) | Access token 15 phút + refresh token dùng 1 lần; đăng xuất chặn token ngay; dùng lại refresh token cũ thì thu hồi cả phiên | Bảo mật |
+| [09](cai-tien/09-nhat-ky-kiem-toan.md) | Ghi số dư, sổ cái, nhật ký trong 1 câu SQL (CTE) | Tốc độ |
+
+Bản đầu ghi nhật ký bằng một câu `INSERT` riêng sau khi đã khoá tài khoản, nên giữ khoá lâu hơn và làm rút tiền chậm 11–17%. Gộp cả ba thao tác vào một câu không chỉ lấy lại phần mất mà còn vượt bản trước đợt 3, vì trước đó rút tiền cần 2 câu và chuyển tiền cần 4 câu trong lúc giữ khoá (Hình 4).
+
+![Hình 4](images/hinh-dot-3.png)
+
+**Hình 4: Chi phí nhật ký và cách sửa.** (a) Mức cao nhất của rút và chuyển tiền. (b) p95 khi mọi người rút cùng một tài khoản: khoá ngắn hơn thì hàng chờ ngắn hơn, ở 20 người p95 từ 298 ms còn 20 ms.
+
+### 2.4 Đợt 4: nhiều tiến trình
+
+Chỗ nghẽn còn lại sau đợt 3 là một tiến trình Node. Nhưng giới hạn theo IP, khoá email và danh sách phiên đã thu hồi đều nằm trong bộ nhớ của tiến trình. Bật nhiều tiến trình trước thì tốc độ tăng nhưng lỗ bảo mật mở ra, nên nhóm đưa trạng thái này ra Redis trước.
+
+| # | Cải tiến | Mảng |
+| :---: | :--- | :--- |
+| [11](cai-tien/11-nhieu-tien-trinh-redis.md) | Giới hạn IP, khoá email đếm chung trong Redis bằng script Lua (nguyên tử); phiên thu hồi báo cho mọi tiến trình qua pub/sub. Redis lỗi thì cho qua và ghi log | Bảo mật |
+| [11](cai-tien/11-nhieu-tien-trinh-redis.md) | Node cluster với `API_WORKERS` tiến trình; tiến trình chết thì tạo lại; cấu hình thiếu Redis thì không khởi động | Chịu tải |
+| [12](cai-tien/12-phan-trang-con-tro.md) | Phân trang lịch sử giao dịch bằng con trỏ, bỏ `OFFSET` và `COUNT(*)`; client cũ không phải sửa | Tốc độ |
+
+Với 4 tiến trình, các chức năng trước kẹt ở 1 lõi CPU đều tăng: xem danh sách +47%, chuyển tiền +29%, đăng nhập +63% (Hình 5a). Ngược lại, khi nhiều lệnh tranh khoá cùng một tài khoản, 60 kết nối DB cùng chờ thay vì 15 nên p95 tăng gần 3 lần (Hình 5b).
+
+![Hình 5](images/hinh-dot-4-chuc-nang.png)
+
+**Hình 5: Đợt 4, từng chức năng.** (a) Mức cao nhất. (b) p95 ở 50 người dùng; đỏ là chậm hơn. (c) CPU của API ở 100 người dùng: 1 tiến trình dừng ở 1 lõi, 4 tiến trình dùng được hơn 2 lõi.
+
+Khi 10 chức năng chạy cùng lúc, kết quả đảo chiều. Bulkhead tính riêng từng tiến trình nên 4 tiến trình cho 4–8 phép bcrypt chạy cùng lúc thay vì 1–2. API chiếm hơn 3 lõi, PostgreSQL và k6 còn chưa tới 1 lõi, và nạp, rút, chuyển giảm mạnh (Hình 6).
+
+![Hình 6](images/hinh-dot-4-toan-he-thong.png)
+
+**Hình 6: Đợt 4, toàn hệ thống cùng lúc.** (a) Request thành công theo nhóm chức năng. (b) Nạp, rút, chuyển giảm khi số phép bcrypt chạy cùng lúc tăng.
+
+Từ hai kết quả trên, nhóm đặt hai giả thuyết và đo thêm một lần (Hình 7): giữ tổng số phép bcrypt bằng đợt 3 bằng cách chạy 2 tiến trình, mỗi tiến trình 1 phép; và giảm pool mỗi tiến trình xuống 4 để bớt kết nối cùng chờ khoá. Giả thuyết đầu đúng: 2 tiến trình lấy được 90% phần tăng của 4 tiến trình ở xem danh sách, chuyển tiền +40%, và tải hỗn hợp nhanh hơn 1 tiến trình 7%. Pool 4 rút ngắn đuôi nhưng làm các request đọc chờ kết nối, nên không dùng. Mặc định trong `docker-compose.yml` vì vậy là 2 tiến trình, 1 phép bcrypt mỗi tiến trình ([02 §4.3](02-ket-qua-do.md#43-chọn-số-tiến-trình)).
+
+![Hình 7](images/hinh-dot-4-so-tien-trinh.png)
+
+**Hình 7: Chọn số tiến trình.** (a) Từng chức năng ở 100 người dùng. (b) p95 khi mọi người rút cùng một tài khoản: mọi cấu hình nhiều tiến trình đều dài đuôi hơn. (c) Toàn hệ thống: chỉ 2 tiến trình nhanh hơn 1 tiến trình ở mọi nhóm chức năng.
+
+## 3. Phương pháp đo
+
+Để so sánh công bằng, nhóm dùng lại nguyên setting đo của Phase 1 (Kaggle 4 vCPU; API, PostgreSQL và công cụ k6 chung một máy) và tự đo lại bản gốc làm mốc. Bản gốc đo lại lệch số của nhóm Phase 1 tối đa 2,4%, nên setting được dựng đúng ([02 §1](02-ket-qua-do.md#1-kiểm-tra-setting)).
+
+Cùng với đó, nhóm triển khai hai cách đo bổ sung cho nhau:
+
+| Cách đo | Đo gì | Trả lời câu hỏi |
+| :--- | :--- | :--- |
+| Theo từng chức năng (phần A, C) | Đăng nhập, xem danh sách, rút, chuyển tiền riêng lẻ, 1 đến 100 người dùng | Mỗi chức năng nhanh tới đâu, nghẽn ở đâu |
+| Toàn hệ thống (phần B) | 10 chức năng chạy cùng lúc, 72 người dùng | Các chức năng giành CPU của nhau thế nào |
+
+Mỗi cấu hình chạy 10 giây làm nóng, 60 giây đo, lặp 3 lần và lấy trung vị. Sau mỗi lượt, số dư được đối soát với sổ cái; 20 lệnh rút song song phải ra đúng 10 thành công và 10 bị từ chối. Máy Kaggle lệch tới 12% giữa các lần chạy, nên mỗi lần đo luôn có bản ngay trước đợt đang đo (Hình 8). Chi tiết ở [01-cach-do.md](01-cach-do.md).
+
+![Hình 8](images/hinh-cac-lan-do.png)
+
+**Hình 8: Sáu lần đo.** Mỗi hàng là một lần chạy trên Kaggle; chấm là phiên bản được đo. Chỉ so các phiên bản trên cùng một hàng.
+
+## 4. Kiểm thử
+
+Mỗi đợt đều thêm test cho đúng thay đổi của đợt đó, chạy trên PostgreSQL và Redis thật chứ không giả lập (Hình 9). Ví dụ: 5 lệnh rút cùng key gửi đồng thời chỉ trừ tiền một lần; mỗi lệnh chuyển có đúng một dòng nhật ký; hai request refresh cùng token chỉ một cái thành công; sai mật khẩu ở tiến trình A thì bị khoá ở tiến trình B. Bộ e2e chạy được cả trên cụm 2 tiến trình.
+
+![Hình 9](images/hinh-kiem-thu.png)
+
+**Hình 9: Số test qua theo đợt.** Ngoài ra kiểm tra hợp đồng Swagger đạt ở mọi đợt. Bản gốc có 1 integration test fail sẵn do lỗi kiểu `Decimal`, sửa ở đợt 1.
+
+## 5. Hạn chế và hướng phát triển
+
+Các cải tiến trên còn một số giới hạn. Nhóm xếp chúng theo cùng tiêu chí đã dùng để chọn việc cho từng đợt (mất tiền hoặc lộ dữ liệu trước, rồi chỗ nghẽn đã đo được, rồi việc nhỏ); chi tiết ở [03-huong-phat-trien.md](03-huong-phat-trien.md).
+
+| Giới hạn | Hướng xử lý |
 | :--- | :--- |
-| Setting | Nguyên setting Phase 1: Kaggle 4 vCPU; API, PostgreSQL, k6 chung máy; 1 user, 20 tài khoản × 1 tỷ VND; 10 s làm nóng + 60 s đo; 3 lần, lấy trung vị |
-| Mốc so sánh | Bản gốc do nhóm tự đo lại, **không** dùng số Phase 1. Số Phase 1 chỉ để kiểm tra setting |
-| Phiên bản đo | Bản gốc, đợt 1, đợt 2, đợt 2 tắt bulkhead |
-| Kiểm tra đúng tiền | Sau mỗi lượt đối soát số dư và sổ cái; 20 lệnh rút song song phải ra 10 thành công, 10 bị từ chối |
+| Nhiều tiến trình làm p95 dài ra 1,5–2,8 lần khi nhiều lệnh cùng ghi vào một tài khoản | Xếp hàng lệnh ghi theo từng tài khoản trước khi vào DB |
+| Bulkhead tính riêng từng tiến trình; đổi `API_WORKERS` phải tự chia lại `BCRYPT_MAX_CONCURRENT` | Bulkhead dùng chung qua Redis, hoặc tự chia theo số tiến trình |
+| Số tiến trình tốt nhất chỉ đo trên máy 4 lõi chung DB | Đo lại khi tách DB, k6 ra máy riêng |
+| Nhiều instance vượt giới hạn 97 kết nối PostgreSQL | PgBouncer |
+| Redis 1 node, không lưu xuống đĩa | Redis Sentinel hoặc dịch vụ có sao lưu |
+| Phân trang con trỏ chưa đo tải (dữ liệu đo chỉ có vài dòng mỗi tài khoản) | Đo với tài khoản có hàng nghìn giao dịch |
 
-| Phần | Đo gì | Để trả lời |
-| :---: | :--- | :--- |
-| A | Từng chức năng: login, list, debit × 1, 5, 20 người dùng (VU) | Đúng ô Phase 1 → so trực tiếp |
-| C | Thêm 50, 100 VU và 2 kiểu chuyển tiền | Đông người thì nghẽn ở đâu |
-| B | 10 chức năng chạy cùng lúc, 72 VU | Các chức năng giành CPU của nhau thế nào |
+## 6. Cấu trúc tài liệu
 
-## 6. Kết quả đo
+Nên đọc theo thứ tự: README, rồi [01](01-cach-do.md) và [02](02-ket-qua-do.md), sau đó trang cải tiến cần xem.
 
-Chi tiết và biểu đồ: [02-ket-qua-do.md](02-ket-qua-do.md). Đo bổ sung (pool, chi phí đợt 3, ghi 1 câu SQL): [04-do-bo-sung.md](04-do-bo-sung.md). Số liệu: [ket-qua/](ket-qua/).
+| Trang | Nội dung |
+| :--- | :--- |
+| [01-cach-do.md](01-cach-do.md) | Chỉ số, setting, sáu lần đo |
+| [02-ket-qua-do.md](02-ket-qua-do.md) | Kết quả đo theo từng đợt, đủ bảng số |
+| [03-huong-phat-trien.md](03-huong-phat-trien.md) | Cách xếp thứ tự, việc tiếp theo |
+| [cai-tien/](cai-tien/) | Mỗi cải tiến một trang: vấn đề, thiết kế, code, kiểm tra, giới hạn |
+| [ket-qua/](ket-qua/), [notebooks/](notebooks/) | Số liệu và notebook đo trên Kaggle, mỗi lần đo một thư mục |
+| [scripts/ve_hinh.py](scripts/ve_hinh.py) | Vẽ lại mọi hình từ `ket-qua/` |
 
-![Request thành công mỗi giây theo số người dùng](images/ket-qua-rps-theo-vu.png)
-
-Từng chức năng, mức cao nhất (request thành công/giây):
-
-| Chức năng | Bản gốc | Hiện tại | Đang nghẽn ở |
-| :--- | ---: | ---: | :--- |
-| Đăng nhập | 11,3 | 22,0 (bulkhead bật) / 43,0 (tắt) | CPU bcrypt |
-| Xem danh sách tài khoản | 423 | 428 | 1 luồng Node (CPU ≈100%) |
-| Rút tiền cùng 1 tài khoản | 97 | 99 | Khoá dòng trong DB |
-| Chuyển tiền, 10 cặp riêng | 146 | 139 | 1 luồng Node |
-| Chuyển tiền vào 1 tài khoản | 67 | 70 | Khoá tài khoản đích |
-
-Đọc bảng:
-
-- Đăng nhập nhanh hơn rõ nhất, nhờ hạ bcrypt.
-- Các chức năng còn lại không tăng ở mức cao nhất. Lý do: API chạy 1 luồng Node, CPU kín 1 lõi trước khi DB hay pool thành vấn đề. Muốn tăng phải chạy nhiều tiến trình (§8).
-- Lợi ích lớn nằm ở **tải hỗn hợp**: bulkhead giữ CPU cho các chức năng khác, tổng request thành công tăng 88%.
-
-Sau bảng này, đợt 3 gộp ghi số dư, sổ cái, nhật ký vào 1 câu SQL. Đo riêng, cùng session với bản đợt 2 ([04 §3](04-do-bo-sung.md#3-ghi-1-câu-sql)): rút cùng 1 tài khoản đỉnh **+45%**, chuyển tiền 10 cặp đỉnh **+68%**, CPU API khi chuyển tiền ở 20 VU 98% → 65%. Số trong bảng trên chưa gồm thay đổi này.
-
-## 7. Kiểm thử
-
-| Bộ test | Bản gốc | Đợt 1 | Đợt 2 | Hiện tại (đợt 3) |
-| :--- | :---: | :---: | :---: | :---: |
-| Unit | 172/172 | 178/178 | 202/202 | **232/232** |
-| Integration (PostgreSQL 15 thật) | 45/46 | 46/46 | 47/47 | **55/55** |
-| E2E HTTP | 6/6 | 8/8 | 11/11 | **14/14** |
-| Swagger contract | đạt | đạt | đạt | **đạt** (12 route) |
-
-Test mới kiểm:
-
-- Đợt 2: khoá sau nhiều lần sai, `429` + `Retry-After`, JWT sai thuật toán, header bảo mật, `413`, idempotency nạp/rút (cả 5 request đồng thời trên PostgreSQL thật), bulkhead trao chỗ đúng thứ tự.
-- Đợt 3: mỗi lệnh chuyển đồng thời có đúng 1 dòng nhật ký, DB chặn sửa nhật ký, 2 request refresh cùng token chỉ 1 thành công, đăng xuất chặn access token ngay.
-
-## 8. Hướng phát triển tiếp theo
-
-Chi tiết và lý do xếp: [03-huong-phat-trien.md](03-huong-phat-trien.md).
-
-| Thứ tự | Việc | Mảng |
-| :---: | :--- | :--- |
-| 1 | Chạy nhiều tiến trình API để dùng hết 4 lõi | Chịu tải |
-| 2 | Giới hạn, khoá đăng nhập, bulkhead, danh sách phiên thu hồi dùng chung qua Redis (cần cho việc 1) | Chịu tải, bảo mật |
-| 3 | Phân trang lịch sử giao dịch bằng con trỏ | Tốc độ |
-| 4 | PgBouncer khi chạy quá 6 instance | Chịu tải |
-
-Refresh token, nhật ký kiểm toán (trước là việc 2, 3) và ghi tiền trong 1 câu SQL đã làm ở đợt 3.
-
-## 9. Thư mục
-
-Đọc theo thứ tự: README → [01](01-cach-do.md) → [02](02-ket-qua-do.md) → trang cải tiến cần xem.
-
-```
-docs-improvement/
-├── README.md                 tổng quan (trang này)
-├── 01-cach-do.md             chỉ số, setting, mốc so sánh
-├── 02-ket-qua-do.md          kết quả đo, biểu đồ
-├── 03-huong-phat-trien.md    việc tiếp theo, cách xếp thứ tự
-├── 04-do-bo-sung.md          đo pool 10/15, chi phí đợt 3, ghi 1 câu SQL
-├── cai-tien/                 mỗi cải tiến một trang: vấn đề, code trước/sau, kết quả
-│   ├── 01–03                 tốc độ
-│   ├── 04                    chịu tải
-│   ├── 05–06, 09–10          bảo mật
-│   └── 07–08                 nghiệp vụ
-├── ket-qua/                  số liệu tải từ Kaggle
-├── images/                   biểu đồ
-├── notebooks/                notebook đo trên Kaggle
-├── scripts/                  vẽ biểu đồ
-└── tham-khao/                báo cáo đo ban đầu, setting riêng
-```
+Toàn bộ code nằm trên nhánh `main` của repo nhóm.
