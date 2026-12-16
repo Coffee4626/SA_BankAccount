@@ -1,4 +1,4 @@
-# 03. Chuyển tiền: 4 → 2 câu SQL khi giữ khoá
+# 03. Chuyển tiền: gộp câu khoá và câu ghi sổ cái
 
 **Mảng:** tốc độ · **Đợt 1** · commit `faf04b4`, `7ddb968`
 
@@ -10,15 +10,31 @@
 
 ## Vấn đề
 
-Chuyển tiền khoá 2 tài khoản (`SELECT ... FOR UPDATE`) rồi mới ghi. Bản gốc gửi 4 câu SQL lần lượt trong lúc giữ khoá:
+Chuyển tiền khoá 2 tài khoản (`SELECT ... FOR UPDATE`) rồi mới ghi. Đợt này sửa 2 bước:
 
 | Bước | Gốc | Sau |
 | :--- | :--- | :--- |
 | Khoá 2 tài khoản | 2 câu `SELECT ... FOR UPDATE` | 1 câu `WHERE id IN (A, B) ORDER BY id FOR UPDATE` |
 | Ghi 2 dòng sổ cái | 2 câu `INSERT` | 1 câu `INSERT` 2 dòng |
-| **Số câu SQL khi giữ khoá** | **4** | **2** |
+| **Số câu ở 2 bước này** | **4** | **2** |
 
 Mỗi câu là một lượt đi–về DB. Giữ khoá càng lâu, các lệnh chuyển vào cùng tài khoản càng phải chờ lâu.
+
+> **Lưu ý: 4 → 2 chỉ tính 2 bước được sửa.** Trong lúc giữ khoá còn các câu đợt này chưa đụng tới: tìm `Idempotency-Key`, 2 câu `UPDATE` số dư, `INSERT` lệnh chuyển, `COMMIT`. Đếm đủ số lượt gửi/nhận sau khi đã giữ khoá đầu tiên:
+>
+> | Câu | Gốc | Đợt 1 → hết đợt 2 | Đợt 3 bản đầu | Đợt 3 gộp 1 câu |
+> | :--- | :---: | :---: | :---: | :---: |
+> | Khoá tài khoản thứ 2 | 1 | 0 | 0 | 0 |
+> | Tìm `Idempotency-Key` | 1 | 1 | 1 | 1 |
+> | `UPDATE` số dư nguồn, đích | 2 | 2 | 2 | gộp |
+> | `INSERT` lệnh chuyển | 1 | 1 | 1 | gộp |
+> | `INSERT` 2 dòng sổ cái | 2 | 1 | 1 | gộp |
+> | `INSERT` nhật ký | | | 1 | gộp |
+> | Câu gộp (CTE) | | | | 1 |
+> | `COMMIT` | 1 | 1 | 1 | 1 |
+> | **Tổng** | **8** | **6** | **7** | **3** |
+>
+> Đợt 1 bớt 2/8 lượt nên đỉnh chỉ tăng 10–15%. Đợt 3 gộp phần còn lại, 6 → 3 lượt, nên transfer đỉnh tăng 68% ([09](09-nhat-ky-kiem-toan.md#chi-phí)).
 
 Vẫn an toàn: vẫn trong một transaction; `ORDER BY id` giữ thứ tự khoá cố định (id nhỏ trước) → A→B và B→A cùng lúc không deadlock.
 

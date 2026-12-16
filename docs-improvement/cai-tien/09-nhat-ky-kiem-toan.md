@@ -81,7 +81,7 @@ WITH account AS (
 SELECT ... FROM entry;
 ```
 
-Bản đầu ghi nhật ký bằng câu riêng, sau khi đã khoá tài khoản → khoá giữ lâu hơn 1 lượt gửi/nhận, debit đỉnh −17% ([02 §3.1](../02-ket-qua-do.md#31-chi-phí-bản-đầu)). Gộp lại, mỗi lần ghi tiền còn 1 câu sau khi khoá (trước đợt 3: nạp/rút 2 câu, chuyển 4 câu). `id` do app sinh, `updated_at` đặt trong SQL vì `@updatedAt` của Prisma không áp dụng cho câu SQL thô.
+Bản đầu ghi nhật ký bằng câu riêng, sau khi đã khoá tài khoản → khoá giữ lâu hơn 1 lượt gửi/nhận, debit đỉnh −17% ([02 §3.1](../02-ket-qua-do.md#31-chi-phí-bản-đầu)). Gộp lại, mỗi lần ghi tiền còn 1 câu ghi sau khi khoá (trước đợt 3: nạp/rút 2 câu ghi, chuyển 4 câu ghi; chưa tính câu tìm `Idempotency-Key` và `COMMIT`, xem bảng ở [Chi phí](#chi-phí)). `id` do app sinh, `updated_at` đặt trong SQL vì `@updatedAt` của Prisma không áp dụng cho câu SQL thô.
 
 **Lấy IP, User-Agent, request id**: decorator mới `@RequestMetadata()` (`common/http/decorators`), controller truyền vào command:
 
@@ -115,3 +115,12 @@ IP lấy từ `request.ip`. Đứng sau proxy thì phải bật `trust proxy` đ
 **Hình 1: Chi phí nhật ký và cách sửa (lần đo 4).** (a) Mức cao nhất. (b) p95 khi mọi người rút cùng một tài khoản, thang log.
 
 Bản đầu: câu `INSERT` nhật ký chạy khi đang giữ khoá tài khoản → khoá giữ lâu hơn. Gộp 1 câu: khoá ngắn hơn cả trước đợt 3, Node làm ít việc hơn mỗi request.
+
+Vì sao vượt cả trước đợt 3: khi nhiều lệnh cùng chờ một tài khoản, đỉnh RPS ≈ 1 / thời gian giữ khoá. Ghi một dòng trong PostgreSQL chỉ mất vài micro giây; thời gian giữ khoá chủ yếu là các lượt gửi/nhận giữa Node và DB. Bản gộp không chỉ gộp câu nhật ký mà gộp cả các câu ghi có từ trước đợt 3. Số lượt gửi/nhận sau khi đã giữ khoá:
+
+| Lệnh | Trước đợt 3 | Đợt 3 bản đầu | Gộp 1 câu |
+| :--- | :---: | :---: | :---: |
+| Nạp/rút | `UPDATE` số dư, `INSERT` sổ cái, `COMMIT` = **3** | + `INSERT` nhật ký = **4** | câu gộp, `COMMIT` = **2** |
+| Chuyển tiền | `UPDATE` ×2, `INSERT` lệnh chuyển, `INSERT` 2 dòng sổ cái, `COMMIT` = **5** | + `INSERT` nhật ký = **6** | câu gộp, `COMMIT` = **2** |
+
+Có `Idempotency-Key` thì mỗi cột thêm 1 câu tìm khoá (chuyển tiền luôn có). Chuyển tiền bớt nhiều lượt hơn (6 → 3) nên tăng nhiều hơn nạp/rút (3 → 2, có khoá thì 4 → 3): +68% so với +45%. Bảng đầy đủ cho chuyển tiền từ bản gốc: [03](03-chuyen-tien-gop-sql.md#vấn-đề).

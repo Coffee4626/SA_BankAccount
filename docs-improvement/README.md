@@ -64,7 +64,7 @@ Các cải tiến được chia thành 4 đợt theo thứ tự ưu tiên ([03](
 | :---: | :--- | :--- | :--- |
 | [01](cai-tien/01-bcrypt-rounds.md) | Hạ bcrypt xuống mức tối thiểu OWASP; hash giả cho email không tồn tại cùng số vòng | Tốc độ, bảo mật | 12 → 10 vòng |
 | [02](cai-tien/02-connection-pool.md) | Tăng pool kết nối DB, kiểm tra cấu hình | Tốc độ | 10 → 15 kết nối |
-| [03](cai-tien/03-chuyen-tien-gop-sql.md) | Khoá 2 tài khoản bằng 1 câu theo thứ tự cố định, ghi 2 dòng sổ cái bằng 1 câu | Tốc độ | 4 → 2 câu khi giữ khoá |
+| [03](cai-tien/03-chuyen-tien-gop-sql.md) | Khoá 2 tài khoản bằng 1 câu theo thứ tự cố định, ghi 2 dòng sổ cái bằng 1 câu | Tốc độ | Bước khoá và ghi sổ cái: 4 → 2 câu (cả lúc giữ khoá: 8 → 6) |
 | [04](cai-tien/04-bulkhead-dang-nhap.md) | Bulkhead: tối đa 2 phép bcrypt cùng lúc, quá thì trả `503` ngay | Chịu tải | Không giới hạn → 2 |
 | [07](cai-tien/07-idempotency-chuyen-tien.md) | Cùng key khác nội dung → `409`; số tiền đúng kiểu `string` | Nghiệp vụ | `200` → `409` |
 
