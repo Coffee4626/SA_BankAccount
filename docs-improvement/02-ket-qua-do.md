@@ -294,6 +294,23 @@ Bảng dưới lấy ở 100 người dùng cho từng chức năng (Hình 9a, 9
 
 **Chọn 2 tiến trình, mỗi tiến trình 1 phép bcrypt, hàng đợi 2.** `docker-compose.yml` đổi mặc định `API_WORKERS` 4 → 2, `BCRYPT_MAX_CONCURRENT` 2 → 1, `BCRYPT_MAX_QUEUE` 4 → 2. Chạy 1 tiến trình (`.env.example`) giữ nguyên 2 phép, hàng đợi 4. Kết luận này đúng cho máy 4 lõi dùng chung với PostgreSQL; máy nhiều lõi hơn hoặc DB tách riêng cần đo lại.
 
+### 4.4 Phân trang lịch sử bằng con trỏ
+
+Đo riêng, khác setting các lần trên: 1 tài khoản 100.000 giao dịch, ngay trước cải tiến `71d9f2e` và sau `4a74978`, 20 s đo, 3 lần, lấy trung vị. 0% lỗi.
+
+![Hình 10](images/hinh-phan-trang.png)
+
+**Hình 10: Phân trang trước và sau, theo độ sâu của trang.** (a) Request mỗi giây ở 20 VU. (b) p95 ở 20 VU. (c) Thời gian 1 câu SQL lấy trang.
+
+| Số dòng đứng trước trang | 20 | 10.000 | 50.000 | 99.960 |
+| :--- | ---: | ---: | ---: | ---: |
+| RPS, `?page=N` (trước) | 130,7 | 92,1 | 40,4 | 11,0 |
+| RPS, con trỏ (sau) | **184,8** | **174,2** | **101,9** | **56,1** |
+| p95 ms, `?page=N` (trước) | 98 | 158 | 448 | 2.137 |
+| p95 ms, con trỏ (sau) | **12** | **23** | **147** | **311** |
+
+Con trỏ nhanh hơn ở mọi độ sâu nhưng vẫn chậm dần, vì SQL do Prisma sinh ra đọc rồi bỏ mọi dòng đứng trước ([12](cai-tien/12-phan-trang-con-tro.md#đo-tải)).
+
 ## 5. Kết luận
 
 Bảng dưới đối chiếu mục tiêu của từng đợt với kết quả đo.

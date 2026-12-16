@@ -659,6 +659,70 @@ def hinh_kiem_thu():
     save(fig, "hinh-kiem-thu")
 
 
+# ---------------------------------------------------------------- hình 13: phân trang con trỏ
+def sql_ms(text):
+    """Thời gian chạy câu lấy trang trong explain.txt: {(kiểu, độ sâu): ms}. Bỏ câu COUNT và câu tìm con trỏ."""
+    out = {}
+    for block in text.split("===== ")[1:]:
+        kind, depth = block.split("\n", 1)[0].split(" depth=")
+        if "COUNT(*)" in block or "LIMIT '1' OFFSET" in block:
+            continue
+        out[(kind, int(depth))] = float(block.split("Execution Time: ")[1].split(" ms")[0])
+    return out
+
+
+def hinh_phan_trang():
+    folder = DATA / "dot-4-phan-trang"
+    df = pd.read_csv(folder / "summary.csv")
+    sql = sql_ms((folder / "explain.txt").read_text(encoding="utf-8"))
+    depths = [20, 10000, 50000, 99960]
+    xs = range(len(depths))
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(15, 4), gridspec_kw={"wspace": 0.3})
+
+    def series(variant, col):
+        return [df[(df.vus == 20) & (df.depth == d) & (df.variant == variant)][col].iloc[0] for d in depths]
+
+    for ax, col in ((a, "rps"), (b, "p95_ms")):
+        for variant, label, color, ls in (("truoc-offset", "Trước: ?page=N", GOLD, "-"),
+                                          ("sau-cursor", "Sau: con trỏ", BLUE, "-")):
+            ys = series(variant, col)
+            ax.plot(xs, ys, ls, color=color, lw=2.2, marker="o", ms=5, label=label)
+            for x, v in zip(xs, ys):
+                ax.annotate(vn(v, 0), (x, v), xytext=(0, 7 if (color == BLUE) == (col == "rps") else -14),
+                            textcoords="offset points", ha="center", fontsize=8.5, color=color)
+    a.set_ylim(-12, 215)
+    b.set_yscale("log")
+    b.set_ylim(6, 4000)
+    log_axis(b, [10, 30, 100, 300, 1000, 3000], "y")
+
+    for key, label, color, ls in (("sau-cursor", "Con trỏ hiện tại (Prisma)", BLUE, "-"),
+                                  ("tham-chieu-row-compare", "Tham chiếu: (created_at, id) <", GREY, "--")):
+        ys = [sql[(key, d)] for d in depths]
+        c.plot(xs, ys, ls, color=color, lw=2.2, marker="o", ms=5, label=label)
+        for x, v in zip(xs, ys):
+            off = (12, -12) if key == "sau-cursor" and x == 0 else (0, 8)
+            c.annotate(vn(v, 2 if v < 1 else 1), (x, v), xytext=off, textcoords="offset points", ha="center",
+                       fontsize=8.5, color=color)
+    c.set_yscale("log")
+    c.set_ylim(0.05, 100)
+    from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+    c.yaxis.set_major_locator(FixedLocator([0.1, 1, 10, 100]))
+    c.yaxis.set_major_formatter(FuncFormatter(lambda v, _: vn(v, 1 if v < 1 else 0)))
+    c.yaxis.set_minor_locator(NullLocator())
+
+    titles = (("a", "Request/giây, 20 VU", "Cao là tốt"), ("b", "p95 (ms, log), 20 VU", "Thấp là tốt"),
+              ("c", "1 câu SQL lấy trang (ms, log)", "EXPLAIN ANALYZE; nét đứt chưa có trong code"))
+    for ax, (letter, title, subtitle) in zip((a, b, c), titles):
+        ax.set_xticks(xs)
+        ax.set_xticklabels([vn(d, 0) for d in depths])
+        ax.set_xlabel("Số dòng đứng trước trang", color=MUTED)
+        ax.set_xlim(-0.3, len(depths) - 0.7)
+        clean(ax, "y")
+        panel(ax, letter, title, subtitle)
+        ax.legend(loc="upper left", bbox_to_anchor=(0, -0.17), ncol=1 if ax is c else 2, fontsize=9, borderaxespad=0)
+    save(fig, "hinh-phan-trang")
+
+
 if __name__ == "__main__":
     hinh_tong_quan()
     hinh_cac_lan_do()
@@ -672,3 +736,4 @@ if __name__ == "__main__":
     hinh_dot4_toan_he_thong()
     hinh_so_tien_trinh()
     hinh_kiem_thu()
+    hinh_phan_trang()

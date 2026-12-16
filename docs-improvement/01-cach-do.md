@@ -43,7 +43,7 @@ Cấu hình đầy đủ: [`protocol-improvement.json`](../test/performance/prot
 
 ## 3. Các lần đo
 
-Nhóm đo tổng cộng 6 lần, mỗi lần là 1 session Kaggle (Hình 1). Các phiên bản trong cùng lần đo chạy xen kẽ trên cùng máy. Máy Kaggle lệch tới ~12% giữa các session, nên **chỉ so các phiên bản trong cùng một lần đo**. Mỗi phiên bản dùng migration của chính nó.
+Nhóm đo tổng cộng 6 lần, mỗi lần là 1 session Kaggle (Hình 1). Các phiên bản trong cùng lần đo chạy xen kẽ trên cùng máy. Máy Kaggle lệch tới ~12% giữa các session, nên **chỉ so các phiên bản trong cùng một lần đo**. Mỗi phiên bản dùng migration của chính nó. Ngoài 6 lần này, phân trang con trỏ có một lần đo riêng với setting khác ([12](cai-tien/12-phan-trang-con-tro.md#đo-tải)).
 
 | Lần | Đợt | Phiên bản (commit) | Phần | Notebook | Số liệu |
 | :---: | :--- | :--- | :---: | :--- | :--- |

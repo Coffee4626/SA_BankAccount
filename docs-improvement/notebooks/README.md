@@ -11,6 +11,7 @@ Lần đo 1–6 theo [01 §3](../01-cach-do.md#3-các-lần-đo). Kết quả: [
 | [`do-chi-phi-dot-3.ipynb`](do-chi-phi-dot-3.ipynb) | 3 | 3 | Chi phí nhật ký kiểm toán và phiên đăng nhập ([02 §3.1](../02-ket-qua-do.md#31-chi-phí-bản-đầu)) |
 | [`do-ghi-1-cau-sql.ipynb`](do-ghi-1-cau-sql.ipynb) | 4 | 3 | Ghi 1 câu SQL ([02 §3.2](../02-ket-qua-do.md#32-ghi-1-câu-sql)) |
 | [`do-dot-4.ipynb`](do-dot-4.ipynb) | 5 | 4 | Bản gốc, hết đợt 3, 4 tiến trình; phần A, B, C ([02 §4](../02-ket-qua-do.md#4-đợt-4)) |
+| [`do-dot-4-phan-trang.ipynb`](do-dot-4-phan-trang.ipynb) | riêng | 4 | Phân trang `OFFSET` so với con trỏ, lịch sử 100.000 dòng ([12](../cai-tien/12-phan-trang-con-tro.md#đo-tải)) |
 | [`do-dot-4-so-tien-trinh.ipynb`](do-dot-4-so-tien-trinh.ipynb) | 6 | 4 | 2 tiến trình, 4 tiến trình, 4 tiến trình pool 4 ([02 §4.3](../02-ket-qua-do.md#43-chọn-số-tiến-trình)) |
 
 Notebook gốc của setting: [`kaggle-load-test.ipynb`](../../docs/performance/kaggle-load-test.ipynb) (nhóm làm Phase 1, không sửa).

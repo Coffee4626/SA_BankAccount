@@ -1,0 +1,10 @@
+{
+  "checks": {
+    "same_rows_depth_20": true,
+    "same_rows_depth_10000": true,
+    "same_rows_depth_50000": true,
+    "same_rows_depth_99960": true,
+    "walk_all_2000_rows_in_order": true
+  },
+  "runs": 72
+}

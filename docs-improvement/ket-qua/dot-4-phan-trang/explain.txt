@@ -1,0 +1,341 @@
+===== sau-offset depth=20
+SELECT "public"."financial_transactions"."id", "public"."financial_transactions"."account_id", "public"."financial_transactions"."transfer_id", "public"."financial_transactions"."transaction_type"::text, "public"."financial_transactions"."reference_type"::text, "public"."financial_transactions"."amount", "public"."financial_transactions"."balance_after", "public"."financial_transactions"."status"::text, "public"."financial_transactions"."description", "public"."financial_transactions"."idempotency_key", "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' ORDER BY "public"."financial_transactions"."created_at" DESC, "public"."financial_transactions"."id" DESC LIMIT '21' OFFSET '20'
+
+Limit  (cost=9.59..19.09 rows=21 width=1010) (actual time=0.114..0.129 rows=21 loops=1)
+  Buffers: shared hit=13
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..45066.31 rows=99632 width=1010) (actual time=0.098..0.124 rows=41 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Buffers: shared hit=13
+Planning:
+  Buffers: shared hit=203
+Planning Time: 0.797 ms
+Execution Time: 0.188 ms
+
+===== sau-offset depth=20
+SELECT COUNT(*) AS "_count$_all" FROM (SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' OFFSET '0') AS "sub"
+
+Aggregate  (cost=3329.38..3329.39 rows=1 width=8) (actual time=20.572..20.573 rows=1 loops=1)
+  Buffers: shared hit=85
+  ->  Index Only Scan using financial_transactions_account_id_idempotency_key_key on financial_transactions  (cost=0.42..2083.98 rows=99632 width=32) (actual time=0.085..12.520 rows=100000 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Heap Fetches: 46
+        Buffers: shared hit=85
+Planning:
+  Buffers: shared hit=128
+Planning Time: 0.659 ms
+Execution Time: 20.637 ms
+
+===== sau-cursor depth=20
+SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id" = 'cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663' AND "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1') LIMIT '1' OFFSET '0'
+
+Limit  (cost=0.42..8.44 rows=1 width=37) (actual time=0.078..0.078 rows=1 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using financial_transactions_pkey on financial_transactions  (cost=0.42..8.44 rows=1 width=37) (actual time=0.077..0.077 rows=1 loops=1)
+        Index Cond: (id = 'cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663'::text)
+        Filter: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=155
+Planning Time: 0.656 ms
+Execution Time: 0.119 ms
+
+===== sau-cursor depth=20
+SELECT "public"."financial_transactions"."id", "public"."financial_transactions"."account_id", "public"."financial_transactions"."transfer_id", "public"."financial_transactions"."transaction_type"::text, "public"."financial_transactions"."reference_type"::text, "public"."financial_transactions"."amount", "public"."financial_transactions"."balance_after", "public"."financial_transactions"."status"::text, "public"."financial_transactions"."description", "public"."financial_transactions"."idempotency_key", "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' AND (("public"."financial_transactions"."created_at" = (SELECT "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663')) AND "public"."financial_transactions"."id" <= (SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663'))) OR ("public"."financial_transactions"."created_at" < (SELECT "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663'))))) ORDER BY "public"."financial_transactions"."created_at" DESC, "public"."financial_transactions"."id" DESC LIMIT '21' OFFSET '1'
+
+Limit  (cost=27.22..55.55 rows=21 width=1010) (actual time=0.235..0.267 rows=21 loops=1)
+  Buffers: shared hit=25
+  InitPlan 1 (returns $0)
+    ->  Index Scan using financial_transactions_pkey on financial_transactions financial_transactions_1  (cost=0.42..8.44 rows=1 width=8) (actual time=0.045..0.046 rows=1 loops=1)
+          Index Cond: (id = 'cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663'::text)
+          Buffers: shared hit=4
+  InitPlan 2 (returns $1)
+    ->  Index Only Scan using financial_transactions_pkey on financial_transactions financial_transactions_2  (cost=0.42..8.44 rows=1 width=37) (actual time=0.043..0.044 rows=1 loops=1)
+          Index Cond: (id = 'cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663'::text)
+          Heap Fetches: 0
+          Buffers: shared hit=4
+  InitPlan 3 (returns $2)
+    ->  Index Scan using financial_transactions_pkey on financial_transactions financial_transactions_3  (cost=0.42..8.44 rows=1 width=8) (actual time=0.012..0.012 rows=1 loops=1)
+          Index Cond: (id = 'cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663'::text)
+          Buffers: shared hit=4
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..44817.25 rows=33212 width=1010) (actual time=0.231..0.260 rows=22 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Filter: (((created_at = $0) AND (id <= $1)) OR (created_at < $2))
+        Rows Removed by Filter: 19
+        Buffers: shared hit=25
+Planning:
+  Buffers: shared hit=209
+Planning Time: 0.971 ms
+Execution Time: 0.382 ms
+
+===== sau-offset depth=10000
+SELECT "public"."financial_transactions"."id", "public"."financial_transactions"."account_id", "public"."financial_transactions"."transfer_id", "public"."financial_transactions"."transaction_type"::text, "public"."financial_transactions"."reference_type"::text, "public"."financial_transactions"."amount", "public"."financial_transactions"."balance_after", "public"."financial_transactions"."status"::text, "public"."financial_transactions"."description", "public"."financial_transactions"."idempotency_key", "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' ORDER BY "public"."financial_transactions"."created_at" DESC, "public"."financial_transactions"."id" DESC LIMIT '21' OFFSET '10000'
+
+Limit  (cost=4523.77..4533.27 rows=21 width=1010) (actual time=7.817..7.831 rows=21 loops=1)
+  Buffers: shared hit=602
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..45066.31 rows=99632 width=1010) (actual time=0.126..7.287 rows=10021 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Buffers: shared hit=602
+Planning:
+  Buffers: shared hit=203
+Planning Time: 0.751 ms
+Execution Time: 7.897 ms
+
+===== sau-offset depth=10000
+SELECT COUNT(*) AS "_count$_all" FROM (SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' OFFSET '0') AS "sub"
+
+Aggregate  (cost=3329.38..3329.39 rows=1 width=8) (actual time=20.393..20.394 rows=1 loops=1)
+  Buffers: shared hit=85
+  ->  Index Only Scan using financial_transactions_account_id_idempotency_key_key on financial_transactions  (cost=0.42..2083.98 rows=99632 width=32) (actual time=0.072..12.351 rows=100000 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Heap Fetches: 46
+        Buffers: shared hit=85
+Planning:
+  Buffers: shared hit=128
+Planning Time: 0.566 ms
+Execution Time: 20.459 ms
+
+===== sau-cursor depth=10000
+SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id" = '8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c' AND "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1') LIMIT '1' OFFSET '0'
+
+Limit  (cost=0.42..8.44 rows=1 width=37) (actual time=0.050..0.052 rows=1 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using financial_transactions_pkey on financial_transactions  (cost=0.42..8.44 rows=1 width=37) (actual time=0.049..0.050 rows=1 loops=1)
+        Index Cond: (id = '8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c'::text)
+        Filter: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=155
+Planning Time: 0.675 ms
+Execution Time: 0.090 ms
+
+===== sau-cursor depth=10000
+SELECT "public"."financial_transactions"."id", "public"."financial_transactions"."account_id", "public"."financial_transactions"."transfer_id", "public"."financial_transactions"."transaction_type"::text, "public"."financial_transactions"."reference_type"::text, "public"."financial_transactions"."amount", "public"."financial_transactions"."balance_after", "public"."financial_transactions"."status"::text, "public"."financial_transactions"."description", "public"."financial_transactions"."idempotency_key", "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' AND (("public"."financial_transactions"."created_at" = (SELECT "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c')) AND "public"."financial_transactions"."id" <= (SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c'))) OR ("public"."financial_transactions"."created_at" < (SELECT "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c'))))) ORDER BY "public"."financial_transactions"."created_at" DESC, "public"."financial_transactions"."id" DESC LIMIT '21' OFFSET '1'
+
+Limit  (cost=27.22..55.55 rows=21 width=1010) (actual time=6.816..6.845 rows=21 loops=1)
+  Buffers: shared hit=614
+  InitPlan 1 (returns $0)
+    ->  Index Scan using financial_transactions_pkey on financial_transactions financial_transactions_1  (cost=0.42..8.44 rows=1 width=8) (actual time=0.045..0.046 rows=1 loops=1)
+          Index Cond: (id = '8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c'::text)
+          Buffers: shared hit=4
+  InitPlan 2 (returns $1)
+    ->  Index Only Scan using financial_transactions_pkey on financial_transactions financial_transactions_2  (cost=0.42..8.44 rows=1 width=37) (actual time=0.085..0.086 rows=1 loops=1)
+          Index Cond: (id = '8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c'::text)
+          Heap Fetches: 0
+          Buffers: shared hit=4
+  InitPlan 3 (returns $2)
+    ->  Index Scan using financial_transactions_pkey on financial_transactions financial_transactions_3  (cost=0.42..8.44 rows=1 width=8) (actual time=0.008..0.009 rows=1 loops=1)
+          Index Cond: (id = '8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c'::text)
+          Buffers: shared hit=4
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..44817.25 rows=33212 width=1010) (actual time=6.811..6.837 rows=22 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Filter: (((created_at = $0) AND (id <= $1)) OR (created_at < $2))
+        Rows Removed by Filter: 9999
+        Buffers: shared hit=614
+Planning:
+  Buffers: shared hit=209
+Planning Time: 1.326 ms
+Execution Time: 6.990 ms
+
+===== sau-offset depth=50000
+SELECT COUNT(*) AS "_count$_all" FROM (SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' OFFSET '0') AS "sub"
+
+Aggregate  (cost=3329.38..3329.39 rows=1 width=8) (actual time=19.750..19.751 rows=1 loops=1)
+  Buffers: shared hit=85
+  ->  Index Only Scan using financial_transactions_account_id_idempotency_key_key on financial_transactions  (cost=0.42..2083.98 rows=99632 width=32) (actual time=0.080..11.949 rows=100000 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Heap Fetches: 46
+        Buffers: shared hit=85
+Planning:
+  Buffers: shared hit=128
+Planning Time: 0.573 ms
+Execution Time: 19.814 ms
+
+===== sau-offset depth=50000
+SELECT "public"."financial_transactions"."id", "public"."financial_transactions"."account_id", "public"."financial_transactions"."transfer_id", "public"."financial_transactions"."transaction_type"::text, "public"."financial_transactions"."reference_type"::text, "public"."financial_transactions"."amount", "public"."financial_transactions"."balance_after", "public"."financial_transactions"."status"::text, "public"."financial_transactions"."description", "public"."financial_transactions"."idempotency_key", "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' ORDER BY "public"."financial_transactions"."created_at" DESC, "public"."financial_transactions"."id" DESC LIMIT '21' OFFSET '50000'
+
+Limit  (cost=22616.65..22626.15 rows=21 width=1010) (actual time=40.832..40.847 rows=21 loops=1)
+  Buffers: shared hit=2928
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..45066.31 rows=99632 width=1010) (actual time=0.127..37.986 rows=50021 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Buffers: shared hit=2928
+Planning:
+  Buffers: shared hit=203
+Planning Time: 0.989 ms
+Execution Time: 40.927 ms
+
+===== sau-cursor depth=50000
+SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id" = '803111d3-6aeb-47b2-99ff-7459a4627ab1' AND "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1') LIMIT '1' OFFSET '0'
+
+Limit  (cost=0.42..8.44 rows=1 width=37) (actual time=0.050..0.050 rows=1 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using financial_transactions_pkey on financial_transactions  (cost=0.42..8.44 rows=1 width=37) (actual time=0.048..0.049 rows=1 loops=1)
+        Index Cond: (id = '803111d3-6aeb-47b2-99ff-7459a4627ab1'::text)
+        Filter: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=155
+Planning Time: 0.785 ms
+Execution Time: 0.090 ms
+
+===== sau-cursor depth=50000
+SELECT "public"."financial_transactions"."id", "public"."financial_transactions"."account_id", "public"."financial_transactions"."transfer_id", "public"."financial_transactions"."transaction_type"::text, "public"."financial_transactions"."reference_type"::text, "public"."financial_transactions"."amount", "public"."financial_transactions"."balance_after", "public"."financial_transactions"."status"::text, "public"."financial_transactions"."description", "public"."financial_transactions"."idempotency_key", "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' AND (("public"."financial_transactions"."created_at" = (SELECT "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('803111d3-6aeb-47b2-99ff-7459a4627ab1')) AND "public"."financial_transactions"."id" <= (SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('803111d3-6aeb-47b2-99ff-7459a4627ab1'))) OR ("public"."financial_transactions"."created_at" < (SELECT "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('803111d3-6aeb-47b2-99ff-7459a4627ab1'))))) ORDER BY "public"."financial_transactions"."created_at" DESC, "public"."financial_transactions"."id" DESC LIMIT '21' OFFSET '1'
+
+Limit  (cost=27.22..55.55 rows=21 width=1010) (actual time=17.637..17.659 rows=21 loops=1)
+  Buffers: shared hit=2940
+  InitPlan 1 (returns $0)
+    ->  Index Scan using financial_transactions_pkey on financial_transactions financial_transactions_1  (cost=0.42..8.44 rows=1 width=8) (actual time=0.038..0.039 rows=1 loops=1)
+          Index Cond: (id = '803111d3-6aeb-47b2-99ff-7459a4627ab1'::text)
+          Buffers: shared hit=4
+  InitPlan 2 (returns $1)
+    ->  Index Only Scan using financial_transactions_pkey on financial_transactions financial_transactions_2  (cost=0.42..8.44 rows=1 width=37) (actual time=0.090..0.091 rows=1 loops=1)
+          Index Cond: (id = '803111d3-6aeb-47b2-99ff-7459a4627ab1'::text)
+          Heap Fetches: 0
+          Buffers: shared hit=4
+  InitPlan 3 (returns $2)
+    ->  Index Scan using financial_transactions_pkey on financial_transactions financial_transactions_3  (cost=0.42..8.44 rows=1 width=8) (actual time=0.009..0.009 rows=1 loops=1)
+          Index Cond: (id = '803111d3-6aeb-47b2-99ff-7459a4627ab1'::text)
+          Buffers: shared hit=4
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..44817.25 rows=33212 width=1010) (actual time=17.634..17.652 rows=22 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Filter: (((created_at = $0) AND (id <= $1)) OR (created_at < $2))
+        Rows Removed by Filter: 49999
+        Buffers: shared hit=2940
+Planning:
+  Buffers: shared hit=209
+Planning Time: 0.942 ms
+Execution Time: 17.770 ms
+
+===== sau-offset depth=99960
+SELECT COUNT(*) AS "_count$_all" FROM (SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' OFFSET '0') AS "sub"
+
+Aggregate  (cost=3329.38..3329.39 rows=1 width=8) (actual time=20.923..20.924 rows=1 loops=1)
+  Buffers: shared hit=85
+  ->  Index Only Scan using financial_transactions_account_id_idempotency_key_key on financial_transactions  (cost=0.42..2083.98 rows=99632 width=32) (actual time=0.079..12.664 rows=100000 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Heap Fetches: 46
+        Buffers: shared hit=85
+Planning:
+  Buffers: shared hit=128
+Planning Time: 0.612 ms
+Execution Time: 20.992 ms
+
+===== sau-offset depth=99960
+SELECT "public"."financial_transactions"."id", "public"."financial_transactions"."account_id", "public"."financial_transactions"."transfer_id", "public"."financial_transactions"."transaction_type"::text, "public"."financial_transactions"."reference_type"::text, "public"."financial_transactions"."amount", "public"."financial_transactions"."balance_after", "public"."financial_transactions"."status"::text, "public"."financial_transactions"."description", "public"."financial_transactions"."idempotency_key", "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' ORDER BY "public"."financial_transactions"."created_at" DESC, "public"."financial_transactions"."id" DESC LIMIT '21' OFFSET '99960'
+
+Limit  (cost=43698.06..43698.18 rows=1 width=1010) (actual time=148.557..152.514 rows=21 loops=1)
+  Buffers: shared hit=1989, temp read=1790 written=1795
+  ->  Gather Merge  (cost=34011.02..43698.06 rows=83026 width=1010) (actual time=91.838..144.418 rows=99981 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=1989, temp read=1790 written=1795
+        ->  Sort  (cost=33010.99..33114.78 rows=41513 width=1010) (actual time=84.777..94.808 rows=33327 loops=3)
+              Sort Key: created_at DESC, id DESC
+              Sort Method: external merge  Disk: 3992kB
+              Buffers: shared hit=1989, temp read=1790 written=1795
+              Worker 0:  Sort Method: external merge  Disk: 3928kB
+              Worker 1:  Sort Method: external merge  Disk: 6400kB
+              ->  Parallel Bitmap Heap Scan on financial_transactions  (cost=1108.57..11378.18 rows=41513 width=1010) (actual time=2.464..36.593 rows=33333 loops=3)
+                    Recheck Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+                    Heap Blocks: exact=507
+                    Buffers: shared hit=1957
+                    ->  Bitmap Index Scan on financial_transactions_account_id_idempotency_key_key  (cost=0.00..1083.66 rows=99632 width=0) (actual time=5.340..5.341 rows=100001 loops=1)
+                          Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+                          Buffers: shared hit=83
+Planning:
+  Buffers: shared hit=203
+Planning Time: 0.853 ms
+Execution Time: 153.375 ms
+
+===== sau-cursor depth=99960
+SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id" = 'f79920f6-5db6-4af6-a40d-97cbe30d1fde' AND "public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1') LIMIT '1' OFFSET '0'
+
+Limit  (cost=0.42..8.44 rows=1 width=37) (actual time=0.054..0.055 rows=1 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using financial_transactions_pkey on financial_transactions  (cost=0.42..8.44 rows=1 width=37) (actual time=0.053..0.053 rows=1 loops=1)
+        Index Cond: (id = 'f79920f6-5db6-4af6-a40d-97cbe30d1fde'::text)
+        Filter: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=155
+Planning Time: 0.637 ms
+Execution Time: 0.094 ms
+
+===== sau-cursor depth=99960
+SELECT "public"."financial_transactions"."id", "public"."financial_transactions"."account_id", "public"."financial_transactions"."transfer_id", "public"."financial_transactions"."transaction_type"::text, "public"."financial_transactions"."reference_type"::text, "public"."financial_transactions"."amount", "public"."financial_transactions"."balance_after", "public"."financial_transactions"."status"::text, "public"."financial_transactions"."description", "public"."financial_transactions"."idempotency_key", "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."account_id" = '27c5ec2f-87ab-498a-bae1-8b63943983c1' AND (("public"."financial_transactions"."created_at" = (SELECT "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('f79920f6-5db6-4af6-a40d-97cbe30d1fde')) AND "public"."financial_transactions"."id" <= (SELECT "public"."financial_transactions"."id" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('f79920f6-5db6-4af6-a40d-97cbe30d1fde'))) OR ("public"."financial_transactions"."created_at" < (SELECT "public"."financial_transactions"."created_at" FROM "public"."financial_transactions" WHERE ("public"."financial_transactions"."id") = ('f79920f6-5db6-4af6-a40d-97cbe30d1fde'))))) ORDER BY "public"."financial_transactions"."created_at" DESC, "public"."financial_transactions"."id" DESC LIMIT '21' OFFSET '1'
+
+Limit  (cost=27.22..55.55 rows=21 width=1010) (actual time=33.548..33.567 rows=21 loops=1)
+  Buffers: shared hit=5819
+  InitPlan 1 (returns $0)
+    ->  Index Scan using financial_transactions_pkey on financial_transactions financial_transactions_1  (cost=0.42..8.44 rows=1 width=8) (actual time=0.045..0.046 rows=1 loops=1)
+          Index Cond: (id = 'f79920f6-5db6-4af6-a40d-97cbe30d1fde'::text)
+          Buffers: shared hit=4
+  InitPlan 2 (returns $1)
+    ->  Index Only Scan using financial_transactions_pkey on financial_transactions financial_transactions_2  (cost=0.42..8.44 rows=1 width=37) (actual time=0.080..0.081 rows=1 loops=1)
+          Index Cond: (id = 'f79920f6-5db6-4af6-a40d-97cbe30d1fde'::text)
+          Heap Fetches: 1
+          Buffers: shared hit=5
+  InitPlan 3 (returns $2)
+    ->  Index Scan using financial_transactions_pkey on financial_transactions financial_transactions_3  (cost=0.42..8.44 rows=1 width=8) (actual time=0.009..0.009 rows=1 loops=1)
+          Index Cond: (id = 'f79920f6-5db6-4af6-a40d-97cbe30d1fde'::text)
+          Buffers: shared hit=4
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..44817.25 rows=33212 width=1010) (actual time=33.544..33.560 rows=22 loops=1)
+        Index Cond: (account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text)
+        Filter: (((created_at = $0) AND (id <= $1)) OR (created_at < $2))
+        Rows Removed by Filter: 99959
+        Buffers: shared hit=5819
+Planning:
+  Buffers: shared hit=209
+Planning Time: 0.918 ms
+Execution Time: 33.686 ms
+
+===== tham-chieu-row-compare depth=20
+SELECT * FROM financial_transactions WHERE account_id='27c5ec2f-87ab-498a-bae1-8b63943983c1' AND (created_at, id) < ('2025-01-01 09:15:27.123456+00', 'cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663') ORDER BY created_at DESC, id DESC LIMIT 21
+
+Limit  (cost=0.55..9.78 rows=21 width=926) (actual time=0.044..0.052 rows=21 loops=1)
+  Buffers: shared hit=5
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..43820.71 rows=99622 width=926) (actual time=0.042..0.047 rows=21 loops=1)
+        Index Cond: ((account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text) AND (ROW(created_at, id) < ROW('2025-01-01 09:15:27.123456+00'::timestamp with time zone, 'cd3f4ffa-9dc6-4d4d-ba5d-e0fa02c07663'::text)))
+        Buffers: shared hit=5
+Planning:
+  Buffers: shared hit=196
+Planning Time: 0.755 ms
+Execution Time: 0.124 ms
+
+===== tham-chieu-row-compare depth=10000
+SELECT * FROM financial_transactions WHERE account_id='27c5ec2f-87ab-498a-bae1-8b63943983c1' AND (created_at, id) < ('2025-01-01 08:20:00.123456+00', '8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c') ORDER BY created_at DESC, id DESC LIMIT 21
+
+Limit  (cost=0.55..9.93 rows=21 width=926) (actual time=0.086..0.095 rows=21 loops=1)
+  Buffers: shared hit=4 read=1
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..43574.96 rows=97565 width=926) (actual time=0.085..0.091 rows=21 loops=1)
+        Index Cond: ((account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text) AND (ROW(created_at, id) < ROW('2025-01-01 08:20:00.123456+00'::timestamp with time zone, '8fa78a8d-b56c-4d59-a3fc-24fcbcf7334c'::text)))
+        Buffers: shared hit=4 read=1
+Planning:
+  Buffers: shared hit=196
+Planning Time: 0.730 ms
+Execution Time: 0.168 ms
+
+===== tham-chieu-row-compare depth=50000
+SELECT * FROM financial_transactions WHERE account_id='27c5ec2f-87ab-498a-bae1-8b63943983c1' AND (created_at, id) < ('2025-01-01 04:37:47.123456+00', '803111d3-6aeb-47b2-99ff-7459a4627ab1') ORDER BY created_at DESC, id DESC LIMIT 21
+
+Limit  (cost=0.55..10.53 rows=21 width=926) (actual time=0.089..0.102 rows=21 loops=1)
+  Buffers: shared hit=5 read=1
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..42635.39 rows=89682 width=926) (actual time=0.087..0.097 rows=21 loops=1)
+        Index Cond: ((account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text) AND (ROW(created_at, id) < ROW('2025-01-01 04:37:47.123456+00'::timestamp with time zone, '803111d3-6aeb-47b2-99ff-7459a4627ab1'::text)))
+        Buffers: shared hit=5 read=1
+Planning:
+  Buffers: shared hit=196
+Planning Time: 0.698 ms
+Execution Time: 0.214 ms
+
+===== tham-chieu-row-compare depth=99960
+SELECT * FROM financial_transactions WHERE account_id='27c5ec2f-87ab-498a-bae1-8b63943983c1' AND (created_at, id) < ('2025-01-01 00:00:13.123456+00', 'f79920f6-5db6-4af6-a40d-97cbe30d1fde') ORDER BY created_at DESC, id DESC LIMIT 21
+
+Limit  (cost=0.55..77.03 rows=21 width=926) (actual time=0.079..0.085 rows=21 loops=1)
+  Buffers: shared hit=4 read=1
+  ->  Index Scan using idx_transactions_account_created on financial_transactions  (cost=0.55..262.78 rows=72 width=926) (actual time=0.077..0.081 rows=21 loops=1)
+        Index Cond: ((account_id = '27c5ec2f-87ab-498a-bae1-8b63943983c1'::text) AND (ROW(created_at, id) < ROW('2025-01-01 00:00:13.123456+00'::timestamp with time zone, 'f79920f6-5db6-4af6-a40d-97cbe30d1fde'::text)))
+        Buffers: shared hit=4 read=1
+Planning:
+  Buffers: shared hit=196
+Planning Time: 0.745 ms
+Execution Time: 0.159 ms
