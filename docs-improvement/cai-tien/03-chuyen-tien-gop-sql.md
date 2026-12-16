@@ -1,6 +1,6 @@
 # 03. Chuyển tiền: gộp câu khoá và câu ghi sổ cái
 
-**Mảng:** tốc độ · **Đợt 1** · commit `faf04b4`, `7ddb968`
+**Mảng:** tốc độ · **Đợt 1**
 
 **Kết quả:** 1 VU p95 26,6 → 20,2 ms (−24%) ([02 §2.1](../02-ket-qua-do.md#21-từng-chức-năng)). Chuyển vào 1 tài khoản: p95 ở 20 VU −36%, đỉnh +12% ([02 §2.4](../02-ket-qua-do.md#24-p95-chuyển-tiền-ở-20-vu-có-phải-do-pool)). Đợt 3 gộp tiếp còn 1 câu ([09](09-nhat-ky-kiem-toan.md)).
 

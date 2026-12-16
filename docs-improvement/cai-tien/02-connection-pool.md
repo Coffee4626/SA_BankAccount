@@ -1,6 +1,6 @@
 # 02. Pool kết nối PostgreSQL: 10 → 15
 
-**Mảng:** tốc độ · **Đợt 1** · commit `fe7ac2d`
+**Mảng:** tốc độ · **Đợt 1**
 
 **Kết quả:** đỉnh list và transfer không đổi (±5%): API kín 1 lõi CPU trước khi hết kết nối. Pool 10 và 15 đo lại như nhau ([02 §2.4](../02-ket-qua-do.md#24-p95-chuyển-tiền-ở-20-vu-có-phải-do-pool)). Tác dụng của pool thấy ở tải vừa trong lần đo ban đầu bên dưới.
 
@@ -103,5 +103,4 @@ Sau đợt 1, p95 chuyển tiền ở 20 người dùng tăng, nên nhóm đo l�
 
 ## Giới hạn
 
-- ~~`DB_POOL_MAX` chưa được kiểm tra~~ → đã thêm vào `env.schema.ts` ở đợt 2 ([06](06-header-va-body.md)).
 - Quá 6 instance: cần PgBouncer. Đợt 4: giới hạn tính theo tiến trình, `API_WORKERS × DB_POOL_MAX ≤ 97`, kiểm lúc khởi động ([11](11-nhieu-tien-trinh-redis.md)).

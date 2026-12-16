@@ -53,8 +53,6 @@ this.loginAttempts.reset(normalizedEmail);                 // đúng → xoá b�
 - Áp dụng **cả email không tồn tại** → hành vi khoá không lộ email nào có thật.
 - Đánh đổi: người khác có thể cố ý nhập sai để khoá tài khoản của nạn nhân trong 15 phút.
 
-**Sửa trong lúc làm** (`f78f3a2`): constructor có tham số `now` (để test điều khiển thời gian), Nest không inject được → app không khởi động. E2E bắt được. Đổi sang tạo bằng factory trong `identity.module.ts`.
-
 ## 3. Băm lại hash bcrypt cũ
 
 **Vấn đề:** tài khoản tạo trước khi hạ bcrypt xuống 10 vòng vẫn giữ hash 12 vòng → đăng nhập chậm hơn email không tồn tại → vẫn đoán được (xem [01](01-bcrypt-rounds.md#hệ-quả-phụ-lộ-email-đã-đăng-ký-và-cách-chặn)).
@@ -108,6 +106,5 @@ Khai báo trong `common/config/security.config.ts`, kiểm tra trong `env.schema
 
 ## Giới hạn
 
-- ~~Đếm trong bộ nhớ từng tiến trình: 3 instance → giới hạn thực gấp 3.~~ → đợt 4 đếm chung qua Redis khi đặt `REDIS_URL` ([11](11-nhieu-tien-trinh-redis.md)).
 - Đứng sau proxy/load balancer phải bật `trust proxy`, nếu không mọi request cùng một IP (của proxy).
 - Khi đo tải, giới hạn theo IP được tắt (`AUTH_RATE_LIMIT_PER_MINUTE=0`): k6 thay nhiều người dùng bằng 1 IP. Xem [01-cach-do.md](../01-cach-do.md).

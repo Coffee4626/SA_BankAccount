@@ -1,6 +1,6 @@
 # 01. bcrypt: 12 → 10 vòng
 
-**Mảng:** tốc độ, bảo mật · **Đợt 1** · commit `a2fe53a`, `aa156b6`
+**Mảng:** tốc độ, bảo mật · **Đợt 1**
 
 **Kết quả:** login 1 VU p95 325 → 84 ms; đỉnh 11,3 → 43,0 lần/giây khi tắt bulkhead ([02 §2.1](../02-ket-qua-do.md#21-từng-chức-năng)).
 
@@ -103,5 +103,3 @@ prepareDummyHash(): Promise<string> {
 ```
 
 `identity.module.ts` gọi `await useCase.prepareDummyHash()` khi tạo `LoginUseCase`. Thêm 1 unit test.
-
-**Tiếp theo (đã làm ở đợt 2):** tài khoản đăng ký trước khi đổi vẫn hash 12 vòng → vẫn chậm hơn email không tồn tại. Đã thêm băm lại sau khi đăng nhập đúng ([05](05-chong-do-mat-khau.md#3-băm-lại-hash-bcrypt-cũ)).

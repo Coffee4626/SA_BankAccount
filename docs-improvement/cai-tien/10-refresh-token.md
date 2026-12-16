@@ -1,6 +1,6 @@
 # 10. Refresh token, đăng xuất, thu hồi token
 
-**Mảng:** bảo mật · **Đợt 3** · commit `b20445f`, `8a34f36`, `c1292f9`, `86f57fe`
+**Mảng:** bảo mật · **Đợt 3**
 
 **Kết quả:** token lộ dùng được tối đa 15 phút; đăng xuất chặn ngay; dùng lại refresh token cũ → thu hồi cả phiên. Đăng nhập thêm ~6 ms ([02 §3.1](../02-ket-qua-do.md#31-chi-phí-bản-đầu)).
 

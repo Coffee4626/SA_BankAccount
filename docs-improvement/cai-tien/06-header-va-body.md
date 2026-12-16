@@ -1,6 +1,6 @@
 # 06. Header bảo mật, giới hạn body, `Retry-After`, kiểm tra cấu hình
 
-**Mảng:** bảo mật, cấu hình · **Đợt 2** · commit `ce575d0`, `2f48c10`, `fd089cd`
+**Mảng:** bảo mật, cấu hình · **Đợt 2** 
 
 **Kết quả:** body lớn trả `413` thay `500`; không lộ `X-Powered-By`; `429`, `503` có `Retry-After`; cấu hình sai không khởi động. Không làm chậm (±5%).
 

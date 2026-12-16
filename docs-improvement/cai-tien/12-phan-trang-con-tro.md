@@ -1,6 +1,6 @@
 # 12. Phân trang lịch sử giao dịch bằng con trỏ
 
-**Mảng:** tốc độ · **Đợt 4** · commit `4a74978`, `f7856fc`
+**Mảng:** tốc độ · **Đợt 4**
 
 **Kết quả:** trang sau đi thẳng theo index, không `OFFSET`, không `COUNT(*)`; không mất/lặp dòng. Chưa đo tải: dữ liệu đo chỉ có vài dòng lịch sử mỗi tài khoản.
 

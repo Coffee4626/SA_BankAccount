@@ -1,6 +1,6 @@
 # 11. Nhiều tiến trình API, trạng thái dùng chung qua Redis
 
-**Mảng:** chịu tải, bảo mật · **Đợt 4** · commit `4d00667`, `9daefb6`, `3952387`, `71d9f2e`, `f7856fc`
+**Mảng:** chịu tải, bảo mật · **Đợt 4**
 
 **Kết quả:** giới hạn đăng nhập, khoá email, phiên thu hồi đúng trên mọi tiến trình. 2 tiến trình: xem danh sách +49%, chuyển tiền +40% ở 100 VU, tải hỗn hợp +7%. 4 tiến trình làm tải hỗn hợp chậm đi, nên mặc định là 2 ([02 §4](../02-ket-qua-do.md#4-đợt-4)).
 

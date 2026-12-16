@@ -1,6 +1,6 @@
 # 07. Chặn dùng lại `Idempotency-Key` cho lệnh chuyển tiền khác
 
-**Mảng:** nghiệp vụ · **Đợt 1** · commit `d1e0a16`, `916fdbf`
+**Mảng:** nghiệp vụ · **Đợt 1**
 
 **Kết quả:** cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`, không chuyển. Integration test fail sẵn của Phase 1 chạy qua.
 

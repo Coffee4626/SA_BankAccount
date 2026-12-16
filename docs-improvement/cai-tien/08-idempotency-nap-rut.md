@@ -1,6 +1,6 @@
 # 08. `Idempotency-Key` cho nạp/rút tiền
 
-**Mảng:** nghiệp vụ · **Đợt 2** · commit `f78f3a2`
+**Mảng:** nghiệp vụ · **Đợt 2**
 
 **Kết quả:** gửi lại cùng key → `200` + giao dịch cũ, số dư không đổi; 5 request cùng key gửi đồng thời chỉ rút 1 lần.
 

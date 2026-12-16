@@ -44,7 +44,7 @@ private async run<T>(operation: () => Promise<T>): Promise<T> {
 - `waitForSlot`: hàng đợi đầy → `503` ngay; chờ quá `BCRYPT_QUEUE_TIMEOUT_MS` → `503`.
 - `releaseSlot`: trao chỗ cho người chờ lâu nhất, request mới không chen ngang được.
 
-**Lỗi mới**: `identity/domain/errors/identity.errors.ts`:
+**New exception 503**: `identity/domain/errors/identity.errors.ts`:
 
 ```ts
 export class AuthCapacityExceededError extends AppError {
@@ -102,7 +102,5 @@ Trên setting Phase 1, khi 10 chức năng chạy cùng lúc, bulkhead giữ CPU
 ## Giới hạn
 
 - **Mặc định từ chối nhiều.** Giới hạn 2, không hàng đợi → người thứ 3 đăng nhập cùng lúc nhận `503`. Đo lại: 5 VU chỉ đăng nhập → 43% bị `503`.
-- ~~Mặc định khác khuyến nghị~~ → đo lại toàn bộ ([02 §2.3](../02-ket-qua-do.md#23-chốt-mặc-định-bulkhead)): hàng đợi 4 hơn hàng đợi 0 ở mọi chức năng (tổng +3,9%, login +10%, 503 −17%). Đã đổi mặc định `BCRYPT_MAX_QUEUE` 0 → 4.
 - **Chỉ có đăng nhập thì bulkhead thiệt.** Đỉnh login 22/s khi bật, 43/s khi tắt.
-- ~~`503` chưa có `Retry-After`~~ → đợt 2 trả `Retry-After: 1` ([06](06-header-va-body.md)).
 - Giới hạn theo từng tiến trình: 3 instance → tổng 3 × N. Đợt 4 giữ nguyên có chủ ý: bulkhead bảo vệ CPU của chính tiến trình đó ([11](11-nhieu-tien-trinh-redis.md)).

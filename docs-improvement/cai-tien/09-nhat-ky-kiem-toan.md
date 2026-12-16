@@ -1,6 +1,6 @@
 # 09. Nhật ký kiểm toán cho giao dịch tiền
 
-**Mảng:** bảo mật · **Đợt 3** · commit `512605f`, `9b605b5`, `c830c41`; gộp 1 câu SQL `d28ec49`
+**Mảng:** bảo mật · **Đợt 3** 
 
 **Kết quả:** mỗi lệnh tiền có đúng 1 dòng nhật ký, DB chặn sửa/xoá. Bản đầu làm rút tiền chậm 11–17%; ghi 1 câu SQL: rút +45%, chuyển +68% so với trước đợt 3 ([02 §3](../02-ket-qua-do.md#3-đợt-3)).
 
