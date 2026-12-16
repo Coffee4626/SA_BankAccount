@@ -92,7 +92,7 @@ Use case mã hoá/giải mã con trỏ. Interceptor thêm `CursorPaginated` (ch�
 
 ### Vì sao con trỏ vẫn chậm dần
 
-`EXPLAIN ANALYZE` câu SQL thật ([explain.txt](../ket-qua/dot-4-phan-trang/explain.txt)): Prisma viết điều kiện con trỏ thành `(created_at = (SELECT ...) AND id <= (SELECT ...)) OR created_at < (SELECT ...)`. PostgreSQL không dùng được `OR` này làm điều kiện index, chỉ dùng `account_id`, rồi lọc từng dòng (`Rows Removed by Filter`).
+`EXPLAIN ANALYZE` câu SQL thật: Prisma viết điều kiện con trỏ thành `(created_at = (SELECT ...) AND id <= (SELECT ...)) OR created_at < (SELECT ...)`. PostgreSQL không dùng được `OR` này làm điều kiện index, chỉ dùng `account_id`, rồi lọc từng dòng (`Rows Removed by Filter`).
 
 | Số dòng đứng trước trang | 20 | 10.000 | 50.000 | 99.960 |
 | :--- | ---: | ---: | ---: | ---: |
@@ -104,6 +104,5 @@ Phần được lợi hiện nay đến từ việc bỏ `COUNT(*)` (~20 ms mỗ
 
 ## Giới hạn
 
-- Thời gian của con trỏ vẫn tăng theo độ sâu. Muốn không đổi phải thay `cursor` của Prisma bằng so sánh bộ `(created_at, id)` trong SQL (`$queryRaw`).
 - Đo 1 session, dữ liệu sinh bằng SQL, nằm sẵn trong bộ nhớ đệm; không đo CPU PostgreSQL.
 - Trang đầu không có con trỏ vẫn đếm `COUNT(*)` để giữ `total` cho client cũ.
