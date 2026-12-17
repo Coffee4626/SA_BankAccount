@@ -90,18 +90,6 @@ Use case mã hoá/giải mã con trỏ. Interceptor thêm `CursorPaginated` (ch�
 
 `?page=N` trên bản sau cho số như bản trước (lệch p50 1 VU dưới 0,2 ms): client cũ không chậm đi, không nhanh lên.
 
-### Vì sao con trỏ vẫn chậm dần
-
-`EXPLAIN ANALYZE` câu SQL thật: Prisma viết điều kiện con trỏ thành `(created_at = (SELECT ...) AND id <= (SELECT ...)) OR created_at < (SELECT ...)`. PostgreSQL không dùng được `OR` này làm điều kiện index, chỉ dùng `account_id`, rồi lọc từng dòng (`Rows Removed by Filter`).
-
-| Số dòng đứng trước trang | 20 | 10.000 | 50.000 | 99.960 |
-| :--- | ---: | ---: | ---: | ---: |
-| SQL con trỏ hiện tại (ms) | 0,38 | 6,99 | 17,77 | 33,69 |
-| Dòng đọc rồi bỏ | 19 | 9.999 | 49.999 | 99.959 |
-| Tham chiếu: `(created_at, id) < (..)` (ms) | 0,12 | 0,17 | 0,21 | 0,16 |
-
-Phần được lợi hiện nay đến từ việc bỏ `COUNT(*)` (~20 ms mỗi request với 100.000 dòng) và, ở trang sâu, tránh câu `OFFSET` (153 ms ở độ sâu 99.960, PostgreSQL chuyển sang sắp xếp ra đĩa). Dòng "tham chiếu" là câu viết tay chỉ để so sánh: **chưa có trong code, chưa đo tải**.
-
 ## Giới hạn
 
 - Đo 1 session, dữ liệu sinh bằng SQL, nằm sẵn trong bộ nhớ đệm; không đo CPU PostgreSQL.
